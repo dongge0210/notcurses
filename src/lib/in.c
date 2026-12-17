@@ -42,7 +42,7 @@ typedef struct cursorloc {
   int y, x;             // 0-indexed cursor location
 } cursorloc;
 
-#ifndef __MINGW32__
+#ifndef _WIN32
 typedef int ipipe;
 #else
 typedef HANDLE ipipe;
@@ -59,7 +59,7 @@ typedef struct inputctx {
                         //  own this descriptor, and must not close() it.
   int termfd;           // terminal fd: -1 with no controlling terminal, or
                         //  if stdin is a terminal, or on MSFT Terminal.
-#ifdef __MINGW32__
+#ifdef _WIN32
   HANDLE stdinhandle;   // handle to input terminal for MSFT Terminal
 #endif
 
@@ -178,7 +178,7 @@ prep_xtmodkeys(inputctx* ictx){
 // load all known special keys from terminfo, and build the input sequence trie
 static int
 prep_special_keys(inputctx* ictx){
-#ifndef __MINGW32__
+#ifndef _WIN32
   static const struct {
     const char* tinfo;
     uint32_t key;
@@ -454,7 +454,7 @@ amata_next_string(automaton* amata, const char* prefix){
 static inline void
 send_synth_signal(int sig){
   if(sig){
-#ifndef __MINGW32__
+#ifndef _WIN32
     raise(sig);
 #endif
   }
@@ -463,7 +463,7 @@ send_synth_signal(int sig){
 static void
 mark_pipe_ready(ipipe pipes[static 2]){
   char sig = 1;
-#ifndef __MINGW32__
+#ifndef _WIN32
   if(write(pipes[1], &sig, sizeof(sig)) != 1){
     logwarn("error writing to pipe (%d) (%s)", pipes[1], strerror(errno));
 #else
@@ -1898,7 +1898,7 @@ build_cflow_automaton(inputctx* ictx){
 
 static void
 closepipe(ipipe p){
-#ifndef __MINGW32__
+#ifndef _WIN32
   if(p >= 0){
     close(p);
   }
@@ -1918,7 +1918,7 @@ endpipes(ipipe pipes[static 2]){
 // only linux and freebsd13+ have eventfd(), so we'll fall back to pipes sigh.
 static int
 getpipes(ipipe pipes[static 2]){
-#ifndef __MINGW32__
+#ifndef _WIN32
 #ifndef __APPLE__
   if(pipe2(pipes, O_CLOEXEC | O_NONBLOCK)){
     logerror("couldn't get pipes (%s)", strerror(errno));
@@ -1992,7 +1992,7 @@ create_inputctx(tinfo* ti, FILE* infp, int lmargin, int tmargin, int rmargin,
                             i->stats = stats;
                             i->ti = ti;
                             i->stdineof = 0;
-#ifdef __MINGW32__
+#ifdef _WIN32
                             i->stdinhandle = ti->inhandle;
 #endif
                             i->ibufvalid = 0;
@@ -2494,7 +2494,7 @@ block_on_input(inputctx* ictx, unsigned* rtfd, unsigned* rifd){
     loginfo("nonblocking read to check for completion");
     ictx->midescape = 0;
   }
-#ifdef __MINGW32__
+#ifdef _WIN32
   int timeoutms = nonblock ? 0 : -1;
   DWORD ncount = 0;
   HANDLE handles[2];
@@ -2553,7 +2553,7 @@ block_on_input(inputctx* ictx, unsigned* rtfd, unsigned* rifd){
   sigdelset(&smask, SIGTHR);
 #endif
   int events;
-#if defined(__APPLE__) || defined(__MINGW32__)
+#if defined(__APPLE__) || defined(_WIN32)
   int timeoutms = nonblock ? 0 : -1;
   while((events = poll(pfds, pfdcount, timeoutms)) < 0){ // FIXME smask?
 #else
@@ -2656,7 +2656,7 @@ int stop_inputlayer(tinfo* ti){
   int ret = 0;
   if(ti){
     // FIXME cancellation on shutdown does not yet work on windows #2192
-#ifndef __MINGW32__
+#ifndef _WIN32
     if(ti->ictx){
       loginfo("tearing down input thread");
       ret |= cancel_and_join("input", ti->ictx->tid, NULL);
@@ -2670,7 +2670,7 @@ int stop_inputlayer(tinfo* ti){
 }
 
 int inputready_fd(const inputctx* ictx){
-#ifndef __MINGW32__
+#ifndef _WIN32
   return ictx->readypipes[0];
 #else
   (void)ictx;
@@ -2749,7 +2749,7 @@ internal_get(inputctx* ictx, const struct timespec* ts, ncinput* ni){
     sendsignal = true;
   }else{
     logtrace("draining event readiness pipe %d", ictx->ivalid);
-#ifndef __MINGW32__
+#ifndef _WIN32
     char c;
     pthread_cleanup_push(cleanup_mutex, &ictx->ilock);
     while(read(ictx->readypipes[0], &c, sizeof(c)) == 1){
@@ -2841,7 +2841,7 @@ linesigs_disable(tinfo* ti){
   if(!ti->ictx->linesigs){
     logwarn("linedisc signals already disabled");
   }
-#ifndef __MINGW32__
+#ifndef _WIN32
   if(ti->ttyfd < 0){
     return 0;
   }
@@ -2881,7 +2881,7 @@ linesigs_enable(tinfo* ti){
   if(ti->ictx->linesigs){
     logwarn("linedisc signals already enabled");
   }
-#ifndef __MINGW32__
+#ifndef _WIN32
   if(ti->ttyfd < 0){
     return 0;
   }

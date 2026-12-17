@@ -29,7 +29,7 @@
 #endif
 #include <inttypes.h>
 #include <unictype.h>
-#ifndef __MINGW32__
+#ifndef _WIN32
 #include <langinfo.h>
 #endif
 #include "lib/termdesc.h"
@@ -38,7 +38,7 @@
 #include "lib/gpm.h"
 
 
-#ifndef __MINGW32__
+#ifndef _WIN32
 #define API __attribute__((visibility("default")))
 #else
 #define API __declspec(dllexport)
@@ -1818,7 +1818,7 @@ API extern ncvisual_implementation* visual_implementation;
 // in cygwin/msys2, isatty(3) always fails, so use _isatty() from UCRT.
 static inline int
 tty_check(int fd){
-#ifdef __MINGW32__
+#ifdef _WIN32
   return _isatty(fd);
 #endif
   return isatty(fd);

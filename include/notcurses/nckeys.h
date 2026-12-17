@@ -22,7 +22,7 @@ extern "C" {
 
 #if defined(_MSC_VER)
 #define API
-#elif !defined(__MINGW32__)
+#elif !defined(_WIN32)
 #define API __attribute__((visibility("default")))
 #else
 #define API __declspec(dllexport)

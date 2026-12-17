@@ -117,7 +117,7 @@ check_data_dir(){
 // ran, but we don't have the notcurses struct to destroy, so just do it raw).
 static void
 reset_terminal(){
-#ifndef __MINGW32__
+#ifndef _WIN32
   int fd = open("/dev/tty", O_RDWR|O_CLOEXEC);
   if(fd >= 0){
     struct termios tios;
@@ -154,7 +154,7 @@ auto lang_and_term() -> void {
   }else{
     std::cout << "Running with LANG=" << lang << std::endl;
   }
-#ifndef __MINGW32__
+#ifndef _WIN32
   const char* term = getenv("TERM");
   // ubuntu's buildd sets TERM=unknown, fuck it, handle this atrocity
   if(term == nullptr || strcmp(term, "unknown") == 0){

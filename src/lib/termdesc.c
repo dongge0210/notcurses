@@ -379,7 +379,7 @@ init_terminfo_esc(tinfo* ti, const char* name, escape_e idx,
 // which can be identified directly, sans queries.
 // we do not send this query on Windows because it is bled through ConHost,
 // and echoed onto the standard output.
-#ifndef __MINGW32__
+#ifndef _WIN32
 #define KITTYQUERY "\x1b_Gi=1,a=q;\x1b\\"
 #else
 #define KITTYQUERY
@@ -974,7 +974,7 @@ apply_term_heuristics(tinfo* ti, const char* tname, queried_terminals_e qterm,
                       size_t* tablelen, size_t* tableused,
                       bool* forcesdm, bool* invertsixel,
                       unsigned nonewfonts){
-#ifdef __MINGW32__
+#ifdef _WIN32
   if(qterm == TERMINAL_UNKNOWN){
     qterm = TERMINAL_MSTERMINAL;
   }
@@ -1134,7 +1134,7 @@ macos_early_matches(void){
 #endif
 
 #ifndef __APPLE__
-#ifndef __MINGW32__
+#ifndef _WIN32
 // rxvt has a deeply fucked up palette code implementation. its responses are
 // terminated with a bare ESC instead of BEL or ST, impossible to encode in
 // our automaton alongside the proper flow. its "oc" doesn't reset the palette,
@@ -1344,7 +1344,7 @@ int interrogate_terminfo(tinfo* ti, FILE* out, unsigned utf8,
   const char* tname = NULL;
 #ifdef __APPLE__
   ti->qterm = macos_early_matches();
-#elif defined(__MINGW32__)
+#elif defined(_WIN32)
   if(termtype){
     logwarn("termtype (%s) ignored on windows", termtype);
   }
@@ -1364,7 +1364,7 @@ int interrogate_terminfo(tinfo* ti, FILE* out, unsigned utf8,
 #endif
 #endif
   if(ti->ttyfd >= 0){
-#ifndef __MINGW32__
+#ifndef _WIN32
     if((ti->tpreserved = calloc(1, sizeof(*ti->tpreserved))) == NULL){
       return -1;
     }
@@ -1387,7 +1387,7 @@ int interrogate_terminfo(tinfo* ti, FILE* out, unsigned utf8,
       goto err;
     }
   }
-#ifndef __MINGW32__
+#ifndef _WIN32
   // windows doesn't really have a concept of terminfo. you might ssh into other
   // machines, but they'll use the terminfo installed thereon (putty, etc.).
   int termerr;
@@ -1601,7 +1601,7 @@ int locate_cursor(tinfo* ti, unsigned* cursor_y, unsigned* cursor_x){
 }
 
 int tiocgwinsz(int fd, struct winsize* ws){
-#ifndef __MINGW32__
+#ifndef _WIN32
   int i = ioctl(fd, TIOCGWINSZ, ws);
   if(i < 0){
     logerror("TIOCGWINSZ failed on %d (%s)", fd, strerror(errno));
@@ -1620,7 +1620,7 @@ int tiocgwinsz(int fd, struct winsize* ws){
 }
 
 int cbreak_mode(tinfo* ti){
-#ifndef __MINGW32__
+#ifndef _WIN32
   int ttyfd = ti->ttyfd;
   if(ttyfd < 0){
     return 0;
@@ -1668,7 +1668,7 @@ int putenv_term(const char* tname){
   }else{
     loginfo("providing " ENVVAR "=%s", tname);
   }
-#ifndef __MINGW32__
+#ifndef _WIN32
   if(setenv(ENVVAR, tname, 1)){
 #else
   SetEnvironmentVariable(ENVVAR, NULL); // clear it from environment

@@ -859,7 +859,7 @@ ncdirect_stop_minimal(void* vnc, void** altstack, int errret){
     ret |= tcsetattr(nc->tcache.ttyfd, TCSANOW, nc->tcache.tpreserved);
   }
   ret |= ncdirect_flush(nc);
-#ifndef __MINGW32__
+#ifndef _WIN32
   del_curterm(cur_term);
 #endif
   if(errret){

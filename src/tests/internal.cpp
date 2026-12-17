@@ -7,7 +7,7 @@
 
 TEST_CASE("Internals") {
 
-#ifndef __MINGW32__
+#ifndef _WIN32
   SUBCASE("CloseOnExec") {
     int fd = open("/dev/null", O_RDONLY);
     REQUIRE(fd >= 0);

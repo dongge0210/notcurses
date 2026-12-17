@@ -6,7 +6,7 @@
 // primarily drive ownership off an atomic, safely used within a signal handler
 static void* _Atomic signal_nc;
 
-#ifdef __MINGW32__
+#ifdef _WIN32
 int block_signals(sigset_t* old_blocked_signals){
   (void)old_blocked_signals;
   return 0;

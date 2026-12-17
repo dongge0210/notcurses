@@ -98,7 +98,7 @@ int handle_dir(int dirfd, const std::string& pdir, const char* p,
     return 0;
   }
   int newdir = -1;
-#ifndef __MINGW32__
+#ifndef _WIN32
   newdir = openat(dirfd, p, O_DIRECTORY | O_CLOEXEC);
   if(newdir < 0){
     std::cerr << "Error opening " << p << ": " << strerror(errno) << std::endl;
@@ -137,7 +137,7 @@ int handle_dir(int dirfd, const std::string& pdir, const char* p,
 // and fstatat() to resolve symbolic links for us.
 int handle_path(int dirfd, const std::string& pdir, const char* p, const lsContext& ctx, bool toplevel){
   struct stat st;
-#ifndef __MINGW32__
+#ifndef _WIN32
   int flags = AT_NO_AUTOMOUNT;
   if(!ctx.dereflinks){
     flags |= AT_SYMLINK_NOFOLLOW;

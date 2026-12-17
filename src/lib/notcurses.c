@@ -341,7 +341,7 @@ int update_term_dimensions(unsigned* rows, unsigned* cols, tinfo* tcache,
     cols = &colsafe;
     colsafe = tcache->dimx;
   }
-#ifndef __MINGW32__
+#ifndef _WIN32
   struct winsize ws;
   if(tiocgwinsz(tcache->ttyfd, &ws)){
     return -1;
@@ -1098,7 +1098,7 @@ int ncplane_family_destroy(ncplane *ncp){
 // called setlocale() themselves, and set the NCOPTION_INHIBIT_SETLOCALE flag.
 // if that flag is set, we take the locale and encoding as we get them.
 void init_lang(void){
-#ifdef __MINGW32__
+#ifdef _WIN32
   if(setlocale(LC_ALL, ".UTF8") == NULL){
     logwarn("couldn't set LC_ALL to utf8");
   }
@@ -1113,7 +1113,7 @@ void init_lang(void){
     loginfo("LANG was explicitly set to %s, not changing locale", lang);
     return;
   }
-#ifndef __MINGW32__
+#ifndef _WIN32
   if(setlocale(LC_ALL, "") == NULL){
     logwarn("setting locale based on LANG failed");
   }
@@ -1481,7 +1481,7 @@ int notcurses_stop(notcurses* nc){
     if(!(nc->flags & NCOPTION_SUPPRESS_BANNERS)){
       summarize_stats(nc);
     }
-#ifndef __MINGW32__
+#ifndef _WIN32
     del_curterm(cur_term);
 #endif
     ret |= pthread_mutex_destroy(&nc->stats.lock);

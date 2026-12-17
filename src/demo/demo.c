@@ -512,7 +512,7 @@ scrub_stdplane(struct notcurses* nc){
 }
 
 int main(int argc, char** argv){
-#ifndef __MINGW32__
+#ifndef _WIN32
   sigset_t sigmask;
   // ensure SIGWINCH is delivered only to a thread doing input
   sigemptyset(&sigmask);

@@ -1,4 +1,4 @@
-#ifndef __MINGW32__
+#ifndef _WIN32
 #include <poll.h>
 #endif
 #include <notcurses/notcurses.h>
@@ -22,7 +22,7 @@ int main(void){
     }
     do{
       // just some pointless testing of notcurses_inputready_fd() here
-#ifndef __MINGW32__
+#ifndef _WIN32
       struct pollfd pfd = {
         .fd = notcurses_inputready_fd(nc),
         .events = POLLIN,
