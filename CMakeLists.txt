@@ -59,19 +59,32 @@ endif()
 if(${USE_CXX})
   enable_language(CXX)
 endif()
+if(MSVC)
+set(CMAKE_C_STANDARD 17)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+else()
+set(CMAKE_C_STANDARD 23)
+endif()
 if(${USE_CXX})
 set(CMAKE_CXX_EXTENSIONS OFF)
+if(MSVC)
+set(CMAKE_CXX_STANDARD 17)
+else()
 set(CMAKE_CXX_STANDARD 23)
+endif()
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
+if(NOT MSVC)
 string(APPEND CMAKE_CXX_FLAGS_DEBUG " -Og")
 endif()
-set(CMAKE_C_STANDARD 23)
+endif()
 set(CMAKE_C_VISIBILITY_PRESET hidden)
 
 message(STATUS "Requested multimedia engine: ${USE_MULTIMEDIA}")
 message(STATUS "Requested build mode: ${CMAKE_BUILD_TYPE}")
 
+if(NOT MSVC)
 string(APPEND CMAKE_C_FLAGS_DEBUG " -Og")
+endif()
 if(${USE_COVERAGE})
   if(NOT "${CMAKE_C_COMPILER_ID}" MATCHES "(Apple)?[Cc]lang")
     message(FATAL_ERROR "USE_COVERAGE was on but CC isn't clang")
@@ -159,7 +172,7 @@ elseif(NOT APPLE)
   find_library(LIBM m REQUIRED)
   find_library(LIBRT rt REQUIRED)
 endif()
-if(NOT ${CMAKE_SYSTEM_NAME} STREQUAL "Linux")
+if(NOT WIN32 AND NOT ${CMAKE_SYSTEM_NAME} STREQUAL "Linux")
   include_directories(/usr/local/include)
   link_directories(/usr/local/lib)
   set(CMAKE_REQUIRED_INCLUDES /usr/local/include)
@@ -173,6 +186,10 @@ endif()
 # don't cache these, or installing them requires clearing the cache to be found.
 # this is going to be true for anything lacking pkg-config/CMake support.
 # unigbrk.h was introduced in libunistring 0.9.4, 2010-02-14.
+if(MSVC)
+# src/compat/msvc supplies the small libunistring subset notcurses-core uses.
+set(unistring "")
+else()
 unset(HAVE_UNISTRING_H CACHE)
 find_path(UNISTRING_INCLUDE unigbrk.h)
 set(CMAKE_REQUIRED_INCLUDES ${UNISTRING_INCLUDE})
@@ -183,6 +200,7 @@ endif()
 find_library(unistring unistring REQUIRED)
 set_property(GLOBAL APPEND PROPERTY PACKAGES_FOUND libunistring)
 set_package_properties(libunistring PROPERTIES TYPE REQUIRED)
+endif()
 
 # optional dependencies lacking pkg-config support
 # libdeflate has had pkgconf support since 1.9, where is it on ubuntu? FIXME
@@ -257,9 +275,13 @@ set_target_properties(notcurses-core-static PROPERTIES
   VERSION ${PROJECT_VERSION}
   OUTPUT_NAME notcurses-core
 )
+if(MSVC)
+set(NOTCURSES_MSVC_COMPAT "${PROJECT_SOURCE_DIR}/src/compat/msvc")
+endif()
 target_include_directories(notcurses-core
   BEFORE
   PRIVATE
+    ${NOTCURSES_MSVC_COMPAT}
     include
     src
     "${CMAKE_REQUIRED_INCLUDES}"
@@ -271,6 +293,7 @@ target_include_directories(notcurses-core
 target_include_directories(notcurses-core-static
   BEFORE
   PRIVATE
+    ${NOTCURSES_MSVC_COMPAT}
     include
     src
     "${CMAKE_REQUIRED_INCLUDES}"
@@ -592,6 +615,7 @@ target_compile_definitions(notcurses++-static
 )
 endif() # end USE_CXX block
 
+if(NOT MSVC)
 target_compile_options(notcurses-core
   PRIVATE
     -fPIC
@@ -611,6 +635,7 @@ target_compile_options(notcurses-static
   PRIVATE
     -fPIE
 )
+endif()
 
 file(GLOB NCPP_HEADERS
   CONFIGURE_DEPENDS
