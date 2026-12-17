@@ -3,6 +3,17 @@ project(notcurses VERSION 3.0.18
   DESCRIPTION "Blingful UI for modern terminal emulators"
   HOMEPAGE_URL "https://nick-black.com/dankwiki/index.php/notcurses"
   LANGUAGES C)
+# MSVC targets the embeddable core first: no C++ wrappers, demos, pkg-config
+# based deps or mandatory doc tools unless explicitly requested. POSIX builds
+# keep the upstream defaults.
+if(MSVC)
+  set(_nc_opt_default OFF)
+  if(NOT DEFINED BUILD_TESTING)
+    set(BUILD_TESTING OFF CACHE BOOL "Build testing tree")
+  endif()
+else()
+  set(_nc_opt_default ON)
+endif()
 include(CTest)
 include(GNUInstallDirs)
 include(CMakeDependentOption)
@@ -13,25 +24,29 @@ include(FeatureSummary)
 option(DFSG_BUILD "DFSG build (no non-free media/code)" OFF)
 option(USE_ASAN "Build with AddressSanitizer" OFF)
 option(USE_COVERAGE "Assess code coverage with llvm-cov/lcov" OFF)
-option(USE_CXX "Build C++ code" ON)
+option(USE_CXX "Build C++ code" ${_nc_opt_default})
 cmake_dependent_option(
-  USE_DOCTEST "Build notcurses-tester with doctest" ON
+  USE_DOCTEST "Build notcurses-tester with doctest" ${_nc_opt_default}
   "BUILD_TESTING;USE_CXX" OFF
 )
-option(USE_DEFLATE "Use libdeflate instead of libz" ON)
+option(USE_DEFLATE "Use libdeflate instead of libz" ${_nc_opt_default})
 option(USE_DOXYGEN "Build HTML cross reference with doxygen" OFF)
 option(USE_GPM "Enable libgpm console mouse support" OFF)
-option(USE_PANDOC "Build man pages and HTML reference with pandoc" ON)
-option(BUILD_EXECUTABLES "Build executables" ON)
-option(BUILD_FFI_LIBRARY "Build ffi library (containing all symbols which are static inline)" ON)
-option(USE_POC "Build small, uninstalled proof-of-concept binaries" ON)
+option(USE_PANDOC "Build man pages and HTML reference with pandoc" ${_nc_opt_default})
+option(BUILD_EXECUTABLES "Build executables" ${_nc_opt_default})
+option(BUILD_FFI_LIBRARY "Build ffi library (containing all symbols which are static inline)" ${_nc_opt_default})
+option(USE_POC "Build small, uninstalled proof-of-concept binaries" ${_nc_opt_default})
 option(USE_QRCODEGEN "Enable libqrcodegen QR code support" OFF)
 option(USE_STATIC "Build static libraries (in addition to shared)" ON)
 cmake_dependent_option(
   USE_STATIC_BINARIES "Link binaries statically (requires USE_STATIC)" OFF
   "USE_STATIC" ON
 )
+if(MSVC)
+set(USE_MULTIMEDIA "none" CACHE STRING "Multimedia engine, one of 'ffmpeg', 'oiio', or 'none'")
+else()
 set(USE_MULTIMEDIA "ffmpeg" CACHE STRING "Multimedia engine, one of 'ffmpeg', 'oiio', or 'none'")
+endif()
 set_property(CACHE USE_MULTIMEDIA PROPERTY STRINGS ffmpeg oiio none)
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE
@@ -62,6 +77,9 @@ endif()
 if(MSVC)
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_C_STANDARD_REQUIRED ON)
+# Every target that includes core headers (core, media wrapper, ffi, demos)
+# needs the MSVC shim headers ahead of the system ones.
+include_directories(BEFORE "${PROJECT_SOURCE_DIR}/src/compat/msvc")
 else()
 set(CMAKE_C_STANDARD 23)
 endif()
@@ -146,6 +164,17 @@ add_compile_options(-Wformat -Werror=format-security)
 endif()
 if(MSVC)
 add_compile_options(/W4 /utf-8)
+# UCRT in /std:c17 hides POSIX names by default; the compat shims and core
+# sources still call several of them. NOMINMAX keeps windows.h from defining
+# min/max macros, and the Win10 target level enables the console VT flags.
+add_compile_definitions(
+  _CRT_SECURE_NO_WARNINGS
+  _CRT_NONSTDC_NO_WARNINGS
+  _CRT_DECLARE_NONSTDC_NAMES=1
+  _WIN32_WINNT=0x0A00
+  WINVER=0x0A00
+  NOMINMAX
+)
 else()
 add_compile_options(-Wall -Wextra -W -Wshadow -Wvla -Wstrict-aliasing=2)
 # -ffast-math dies on NaNs we draw from libav (by -ffinite-math-only)
@@ -164,7 +193,7 @@ find_package(Threads)
 set_package_properties(Threads PROPERTIES TYPE REQUIRED)
 # platform-specific logics
 if(WIN32)
-  set(LIBRT wsock32 ws2_32 secur32)
+  set(LIBRT wsock32 ws2_32 secur32 advapi32)
 elseif(${CMAKE_SYSTEM_NAME} STREQUAL "OpenBSD")
   find_library(LIBM m REQUIRED)
   set(LIBRT)
@@ -215,8 +244,20 @@ set_property(GLOBAL APPEND PROPERTY PACKAGES_FOUND DEFLATE)
 set_package_properties(DEFLATE PROPERTIES TYPE REQUIRED)
 set(DEFLATE_LIBRARIES ${DEFLATE})
 else()
-find_package(ZLIB)
-set_package_properties(ZLIB PROPERTIES TYPE REQUIRED)
+if(MSVC)
+  find_package(ZLIB QUIET)
+  if(ZLIB_FOUND)
+    set_package_properties(ZLIB PROPERTIES TYPE REQUIRED)
+  else()
+    # Compression is optional for the core TUI: kitty graphics fall back to
+    # uncompressed payloads when zlib is not available.
+    message(STATUS "notcurses: zlib not found; kitty graphics will not be compressed")
+    add_compile_definitions(NOTCURSES_NO_ZLIB=1)
+  endif()
+else()
+  find_package(ZLIB)
+  set_package_properties(ZLIB PROPERTIES TYPE REQUIRED)
+endif()
 endif()
 
 if(${USE_GPM}) # no pkgconfig from gpm
@@ -344,7 +385,10 @@ endif()
 
 ############################################################################
 # libnotcurses (multimedia shared library+static library)
-file(GLOB NCSRCS CONFIGURE_DEPENDS src/media/*.c src/media/*.cpp)
+file(GLOB NCSRCS CONFIGURE_DEPENDS src/media/*.c)
+if(USE_OIIO)
+  list(APPEND NCSRCS src/media/oiio.cpp)
+endif()
 add_library(notcurses SHARED ${NCSRCS} ${COMPATSRC})
 if(${USE_STATIC})
 # can't build binaries against static notcurses until ffmpeg linking issues
@@ -458,7 +502,9 @@ endif()
 if(${BUILD_FFI_LIBRARY})
 file(GLOB NCFFISRCS CONFIGURE_DEPENDS src/libffi/*.c src/libffi/*.cpp)
 add_library(notcurses-ffi SHARED ${NCFFISRCS})
+if(NOT MSVC)
 target_compile_options(notcurses-ffi PUBLIC -fkeep-inline-functions)
+endif()
 target_compile_definitions(notcurses-ffi PUBLIC NOTCURSES_FFI)
 # don't want these on freebsd/dragonfly/osx
 if(${CMAKE_SYSTEM_NAME} STREQUAL "Linux")
@@ -563,6 +609,9 @@ target_link_libraries(notcurses++
   PUBLIC
   notcurses)
 
+if(MSVC)
+set(NCPP_COMPILE_OPTIONS)
+else()
 set(NCPP_COMPILE_OPTIONS
   -Wnull-dereference
   -Wunused
@@ -571,11 +620,13 @@ set(NCPP_COMPILE_OPTIONS
   -ffunction-sections
   -fno-rtti
   )
+endif()
 
 set(NCPP_COMPILE_DEFINITIONS_PUBLIC
   _GNU_SOURCE _DEFAULT_SOURCE
   )
 
+if(NOT MSVC)
 target_compile_options(notcurses++
   PRIVATE
   ${NCPP_COMPILE_OPTIONS}
@@ -587,6 +638,7 @@ target_compile_options(notcurses++-static
   ${NCPP_COMPILE_OPTIONS}
   -fPIE
 )
+endif()
 
 target_compile_definitions(notcurses++
   PUBLIC
@@ -598,11 +650,13 @@ target_compile_definitions(notcurses++-static
     ${NCPP_COMPILE_DEFINITIONS_PUBLIC}
 )
 
+if(NOT MSVC)
 target_compile_options(notcurses++-static
   PRIVATE
   ${NCPP_COMPILE_OPTIONS}
   -fPIE
 )
+endif()
 
 target_compile_definitions(notcurses++
   PUBLIC
@@ -1235,4 +1289,14 @@ option(DUMMY_PYTHON "Build dummy python module used for compile check and Clangd
 if(${DUMMY_PYTHON})
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 add_subdirectory("./python")
+endif()
+
+# MSVC public headers leave API empty for static-link consumers; export all
+# symbols from the shared targets so DLL builds still get an import library.
+if(MSVC)
+  foreach(_nc_tgt notcurses-core notcurses notcurses-ffi notcurses++)
+    if(TARGET ${_nc_tgt})
+      set_target_properties(${_nc_tgt} PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS TRUE)
+    endif()
+  endforeach()
 endif()
