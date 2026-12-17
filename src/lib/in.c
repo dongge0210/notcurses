@@ -461,7 +461,7 @@ send_synth_signal(int sig){
 }
 
 static void
-mark_pipe_ready(ipipe pipes[static 2]){
+mark_pipe_ready(ipipe pipes[2]){
   char sig = 1;
 #ifndef _WIN32
   if(write(pipes[1], &sig, sizeof(sig)) != 1){
@@ -1910,14 +1910,14 @@ closepipe(ipipe p){
 }
 
 static void
-endpipes(ipipe pipes[static 2]){
+endpipes(ipipe pipes[2]){
   closepipe(pipes[0]);
   closepipe(pipes[1]);
 }
 
 // only linux and freebsd13+ have eventfd(), so we'll fall back to pipes sigh.
 static int
-getpipes(ipipe pipes[static 2]){
+getpipes(ipipe pipes[2]){
 #ifndef _WIN32
 #ifndef __APPLE__
   if(pipe2(pipes, O_CLOEXEC | O_NONBLOCK)){

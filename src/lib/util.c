@@ -11,8 +11,6 @@
 #else
 #include <winsock2.h>
 #include <windows.h>
-#define SECURITY_WIN32
-#include <secext.h>
 #include <sysinfoapi.h>
 #endif
 #include "internal.h"
@@ -64,7 +62,7 @@ char* notcurses_accountname(void){
   if(un == NULL){
     return NULL;
   }
-  if(!GetUserNameExA(NameSamCompatible, un, &unlen)){
+  if(!GetUserNameA(un, &unlen)){
     logerror("couldn't get user name");
     free(un);
     return NULL;

@@ -150,7 +150,7 @@ int ncfdplane_destroy(ncfdplane* n){
 #ifndef _WIN32
 // get 2 pipes, and ensure they're both set to close-on-exec
 static int
-lay_pipes(int pipes[static 2]){
+lay_pipes(int pipes[2]){
 #ifdef __linux__
   if(pipe2(pipes, O_CLOEXEC)){ // can't use O_NBLOCK here (affects client)
 #else

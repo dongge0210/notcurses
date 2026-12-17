@@ -34,8 +34,8 @@ static unsigned const char b64subs[] =
 // check the pixel against the transcolor. matches (and sufficiently low alpha)
 // are likewise flattened to alpha=0.
 static inline void
-base64_rgba3(const uint32_t pixels[static 3], size_t pcount,
-             char b64[static 17], bool wipe[static 3], uint32_t transcolor){
+base64_rgba3(const uint32_t pixels[3], size_t pcount,
+             char b64[17], bool wipe[3], uint32_t transcolor){
   uint32_t pixel = pixels[0];
   unsigned r = ncpixel_r(pixel);
   unsigned g = ncpixel_g(pixel);

@@ -88,19 +88,19 @@ fbuf_grow(fbuf* f, size_t n){
 }
 
 // prepare (a significant amount of) initial space for the fbuf.
-// pass 1 for |small| if it ought be...small.
+// pass 1 for |tiny| if it ought be...small.
 static inline int
-fbuf_initgrow(fbuf* f, unsigned small){
+fbuf_initgrow(fbuf* f, unsigned tiny){
   assert(NULL == f->buf);
   assert(0 == f->used);
   assert(0 == f->size);
   // we start with 2MiB, the huge page size on all of x86+PAE,
   // ARMv7+LPAE, ARMv8, and x86-64.
   // FIXME use GetLargePageMinimum() and sysconf
-  size_t size = small ? (4096 > BUFSIZ ? 4096 : BUFSIZ) : 0x200000lu;
+  size_t size = tiny ? (4096 > BUFSIZ ? 4096 : BUFSIZ) : 0x200000lu;
 #if defined(__linux__)
   /*static bool hugepages_failed = false; // FIXME atomic
-  if(!hugepages_failed && !small){
+  if(!hugepages_failed && !tiny){
     // hugepages don't seem to work with mremap() =[
     // mmap(2): hugetlb results in automatic stretch out to cover hugepage
     f->buf = (char*)mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_HUGETLB |

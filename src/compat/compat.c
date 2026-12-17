@@ -18,7 +18,6 @@
 #include <unistr.h>
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "ws2_32.lib")
-#pragma comment(lib, "secur32.lib")
 #endif
 
 char* notcurses_data_dir(void){
