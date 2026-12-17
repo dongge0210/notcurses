@@ -145,6 +145,37 @@ path_separator(void){
 // ought have been written during installation), and fall back to builddef.h.
 char* notcurses_data_dir(void);
 
+// MSVC deprecates strerror() in favor of strerror_s() (C4996). provide a
+// uniform wrapper: on POSIX it is plain strerror(), while on MSVC it uses a
+// thread-local buffer filled by strerror_s(). the returned pointer is only
+// valid until the next call from the same thread.
+#if defined(_MSC_VER) && !defined(__clang__)
+// file scope: MSVC only guarantees __declspec(thread) for objects with static
+// storage duration at file scope (function-local ones can raise C2483).
+static __declspec(thread) char nc_strerror_buf[256];
+static inline const char*
+nc_strerror(int errnum){
+  if(strerror_s(nc_strerror_buf, sizeof(nc_strerror_buf), errnum)){
+    snprintf(nc_strerror_buf, sizeof(nc_strerror_buf), "unknown error %d", errnum);
+  }
+  return nc_strerror_buf;
+}
+#else
+static inline const char*
+nc_strerror(int errnum){
+  return strerror(errnum);
+}
+#endif
+
+// MSVC deprecates sscanf() in favor of sscanf_s() (C4996). for integer
+// conversions (as used here) sscanf_s takes no additional size arguments, and
+// returns the same value as sscanf().
+#if defined(_MSC_VER) && !defined(__clang__)
+#define nc_sscanf sscanf_s
+#else
+#define nc_sscanf sscanf
+#endif
+
 // initializes a pthread_cond_t to use CLOCK_MONOTONIC (as opposed to the
 // default CLOCK_REALTIME) if possible. if not possible, initializes a
 // regular ol' CLOCK_REALTIME condvar. this eliminates the need for
@@ -194,16 +225,19 @@ notcurses_data_path(const char* ddir, const char* f){
     ddir = datadir;
   }
   const size_t dlen = strlen(ddir);
+  const size_t flen = strlen(f);
   // cast is for benefit of c++ callers, sigh
-  char* path = (char*)malloc(dlen + 1 + strlen(f) + 1);
+  char* path = (char*)malloc(dlen + 1 + flen + 1);
   if(path == NULL){
     free(datadir);
     return NULL;
   }
-  strcpy(path, ddir);
+  // exact-size copies; avoids the MSVC-deprecated strcpy() (C4996) while
+  // writing precisely the same bytes (including the NUL terminators).
+  memcpy(path, ddir, dlen);
   free(datadir);
   path[dlen] = path_separator();
-  strcpy(path + dlen + 1, f);
+  memcpy(path + dlen + 1, f, flen + 1);
   return path;
 }
 

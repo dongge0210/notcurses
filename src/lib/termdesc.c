@@ -490,7 +490,11 @@ send_initial_directives(queried_terminals_e qterm, int fd){
     for(size_t q = 1 ; q < sizeof(qsets) / sizeof(*qsets) ; ++q){
       int len = 0;
       for(int i = qsets[q - 1] ; i < qsets[q] ; ++i){
-        len += sprintf(pqueries + len, "\x1b]4;%d;?\x1b\\", i);
+        // snprintf() is available on both MSVC and POSIX, and does not trip
+        // the MSVC sprintf() deprecation (C4996). the buffer is PQUERYBUFLEN
+        // bytes, and |len| is asserted to stay within it, so no truncation
+        // occurs and the returned length matches the old sprintf() value.
+        len += snprintf(pqueries + len, (size_t)(PQUERYBUFLEN - len), "\x1b]4;%d;?\x1b\\", i);
         assert(len < PQUERYBUFLEN);
       }
       if(blocking_write(fd, pqueries, len)){
@@ -1369,7 +1373,7 @@ int interrogate_terminfo(tinfo* ti, FILE* out, unsigned utf8,
       return -1;
     }
     if(tcgetattr(ti->ttyfd, ti->tpreserved)){
-      logpanic("couldn't preserve terminal state for %d (%s)", ti->ttyfd, strerror(errno));
+      logpanic("couldn't preserve terminal state for %d (%s)", ti->ttyfd, nc_strerror(errno));
       free(ti->tpreserved);
       return -1;
     }
@@ -1570,7 +1574,11 @@ char* termdesc_longterm(const tinfo* ti){
     memcpy(ret, ti->termname, tlen);
     if(ti->termversion){
       ret[tlen - 1] = ' ';
-      strcpy(ret + tlen, ti->termversion);
+      // |ret| is slen == tlen + strlen(termversion) + 1 bytes, so exactly
+      // strlen(termversion) + 1 bytes are available at ret + tlen; this
+      // memcpy is byte-identical to the old strcpy(), and avoids the
+      // MSVC-deprecated strcpy() (C4996).
+      memcpy(ret + tlen, ti->termversion, strlen(ti->termversion) + 1);
     }
   }
   return ret;
@@ -1604,7 +1612,7 @@ int tiocgwinsz(int fd, struct winsize* ws){
 #ifndef _WIN32
   int i = ioctl(fd, TIOCGWINSZ, ws);
   if(i < 0){
-    logerror("TIOCGWINSZ failed on %d (%s)", fd, strerror(errno));
+    logerror("TIOCGWINSZ failed on %d (%s)", fd, nc_strerror(errno));
     return -1;
   }
   if(ws->ws_row <= 0 || ws->ws_col <= 0){
@@ -1638,7 +1646,7 @@ int cbreak_mode(tinfo* ti){
   modtermios.c_lflag &= (~ECHO & ~ICANON);
   modtermios.c_iflag &= ~ICRNL;
   if(tcsetattr(ttyfd, TCSANOW, &modtermios)){
-    logerror("error disabling echo / canonical on %d (%s)", ttyfd, strerror(errno));
+    logerror("error disabling echo / canonical on %d (%s)", ttyfd, nc_strerror(errno));
     return -1;
   }
 #else
@@ -1676,7 +1684,7 @@ int putenv_term(const char* tname){
   SetEnvironmentVariableA(ENVVAR, NULL); // clear it from environment
   if(!SetEnvironmentVariableA(ENVVAR, tname)){ // set it
 #endif
-    logerror("error exporting " ENVVAR "=%s (%s)", tname, strerror(errno));
+    logerror("error exporting " ENVVAR "=%s (%s)", tname, nc_strerror(errno));
     return -1;
   }
   return 0;

@@ -108,7 +108,7 @@ char* notcurses_osversion(void){
 #else
   struct utsname uts;
   if(uname(&uts)){
-    logerror("failure invoking uname (%s)", strerror(errno));
+    logerror("failure invoking uname (%s)", nc_strerror(errno));
     return NULL;
   }
   const size_t nlen = strlen(uts.sysname);
@@ -117,7 +117,10 @@ char* notcurses_osversion(void){
   char* ret = malloc(tlen);
   memcpy(ret, uts.sysname, nlen);
   ret[nlen] = ' ';
-  strcpy(ret + nlen + 1, uts.release);
+  // |ret| is exactly nlen + 1 + rlen + 1 bytes, so the NUL-terminated
+  // release string fits precisely; this memcpy is byte-identical to the old
+  // strcpy(), and avoids the MSVC-deprecated strcpy() (C4996).
+  memcpy(ret + nlen + 1, uts.release, rlen + 1);
   return ret;
 #endif
 #undef PREFIX

@@ -465,7 +465,7 @@ mark_pipe_ready(ipipe pipes[2]){
   char sig = 1;
 #ifndef _WIN32
   if(write(pipes[1], &sig, sizeof(sig)) != 1){
-    logwarn("error writing to pipe (%d) (%s)", pipes[1], strerror(errno));
+    logwarn("error writing to pipe (%d) (%s)", pipes[1], nc_strerror(errno));
 #else
   DWORD wrote;
   if(!WriteFile(pipes[1], &sig, sizeof(sig), &wrote, NULL) || wrote != sizeof(sig)){
@@ -1395,9 +1395,13 @@ da2_cb(inputctx* ictx){
   }
   // 3x components (two digits max each), 2x '.', NUL would suggest 9 bytes,
   // but older gcc __builtin___sprintf_chk insists on 13. fuck it. FIXME.
-  char* buf = malloc(13);
+  enum { ALACRITTY_VERSION_BUFLEN = 13 };
+  char* buf = malloc(ALACRITTY_VERSION_BUFLEN);
   if(buf){
-    sprintf(buf, "%d.%d.%d", maj, min, patch);
+    // snprintf() is available on both MSVC and POSIX, and does not trip the
+    // MSVC sprintf() deprecation (C4996). the components are all < 100, so
+    // at most 11 bytes plus a NUL are written: no truncation is possible.
+    snprintf(buf, ALACRITTY_VERSION_BUFLEN, "%d.%d.%d", maj, min, patch);
     loginfo("might be alacritty %s", buf);
     ictx->initdata->version = buf;
     ictx->initdata->qterm = TERMINAL_ALACRITTY;
@@ -1441,9 +1445,9 @@ decrpm_asu_cb(inputctx* ictx){
 static int
 get_default_color(const char* str, uint32_t* color){
   int r, g, b;
-  if(sscanf(str, "%02x/%02x/%02x", &r, &g, &b) == 3){
+  if(nc_sscanf(str, "%02x/%02x/%02x", &r, &g, &b) == 3){
     // great! =]
-  }else if(sscanf(str, "%04x/%04x/%04x", &r, &g, &b) == 3){
+  }else if(nc_sscanf(str, "%04x/%04x/%04x", &r, &g, &b) == 3){
     r /= 256;
     g /= 256;
     b /= 256;
@@ -1921,21 +1925,21 @@ getpipes(ipipe pipes[2]){
 #ifndef _WIN32
 #ifndef __APPLE__
   if(pipe2(pipes, O_CLOEXEC | O_NONBLOCK)){
-    logerror("couldn't get pipes (%s)", strerror(errno));
+    logerror("couldn't get pipes (%s)", nc_strerror(errno));
     return -1;
   }
 #else
   if(pipe(pipes)){
-    logerror("couldn't get pipes (%s)", strerror(errno));
+    logerror("couldn't get pipes (%s)", nc_strerror(errno));
     return -1;
   }
   if(set_fd_cloexec(pipes[0], 1, NULL) || set_fd_nonblocking(pipes[0], 1, NULL)){
-    logerror("couldn't prep pipe[0] (%s)", strerror(errno));
+    logerror("couldn't prep pipe[0] (%s)", nc_strerror(errno));
     endpipes(pipes);
     return -1;
   }
   if(set_fd_cloexec(pipes[1], 1, NULL) || set_fd_nonblocking(pipes[1], 1, NULL)){
-    logerror("couldn't prep pipe[1] (%s)", strerror(errno));
+    logerror("couldn't prep pipe[1] (%s)", nc_strerror(errno));
     endpipes(pipes);
     return -1;
   }
@@ -2179,10 +2183,10 @@ read_input_nblock(int fd, unsigned char* buf, size_t buflen, int *bufused,
   ssize_t r = read(fd, buf + *bufused, space);
   if(r <= 0){
     if(r < 0 && (errno != EAGAIN && errno != EBUSY && errno == EWOULDBLOCK)){
-      logwarn("couldn't read from %d (%s)", fd, strerror(errno));
+      logwarn("couldn't read from %d (%s)", fd, nc_strerror(errno));
     }else{
       if(r < 0){
-        logerror("error reading from %d (%s)", fd, strerror(errno));
+        logerror("error reading from %d (%s)", fd, nc_strerror(errno));
       }else{
         logwarn("got EOF on %d for %p", fd, goteof);
       }
@@ -2565,7 +2569,7 @@ block_on_input(inputctx* ictx, unsigned* rtfd, unsigned* rifd){
       loginfo("interrupted by signal");
       return resize_seen;
     }else if(errno != EAGAIN && errno != EBUSY && errno != EWOULDBLOCK){
-      logerror("error polling (%s)", strerror(errno));
+      logerror("error polling (%s)", nc_strerror(errno));
       return -1;
     }
   }
@@ -2847,12 +2851,12 @@ linesigs_disable(tinfo* ti){
   }
   struct termios tios;
   if(tcgetattr(ti->ttyfd, &tios)){
-    logerror("Couldn't preserve terminal state for %d (%s)", ti->ttyfd, strerror(errno));
+    logerror("Couldn't preserve terminal state for %d (%s)", ti->ttyfd, nc_strerror(errno));
     return -1;
   }
   tios.c_lflag &= ~ISIG;
   if(tcsetattr(ti->ttyfd, TCSANOW, &tios)){
-    logerror("Error disabling signals on %d (%s)", ti->ttyfd, strerror(errno));
+    logerror("Error disabling signals on %d (%s)", ti->ttyfd, nc_strerror(errno));
     return -1;
   }
 #else
@@ -2887,12 +2891,12 @@ linesigs_enable(tinfo* ti){
   }
   struct termios tios;
   if(tcgetattr(ti->ttyfd, &tios)){
-    logerror("couldn't preserve terminal state for %d (%s)", ti->ttyfd, strerror(errno));
+    logerror("couldn't preserve terminal state for %d (%s)", ti->ttyfd, nc_strerror(errno));
     return -1;
   }
   tios.c_lflag |= ISIG;
   if(tcsetattr(ti->ttyfd, TCSANOW, &tios)){
-    logerror("error disabling signals on %d (%s)", ti->ttyfd, strerror(errno));
+    logerror("error disabling signals on %d (%s)", ti->ttyfd, nc_strerror(errno));
     return -1;
   }
 #else

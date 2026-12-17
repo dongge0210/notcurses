@@ -429,7 +429,14 @@ change_p2(char* sixel, sixel_p2_e value){
 static inline void
 write_rle(char* vec, int* voff, int rle, int rep){
   if(rle > 2){
-    *voff += sprintf(vec + *voff, "!%d", rle);
+    // format into a local buffer, then copy out: avoids the MSVC-deprecated
+    // sprintf() (C4996) without needing to know the size of |vec|. the
+    // largest possible result is "!" plus an optionally-negative int, so 24
+    // bytes are always sufficient (no truncation is possible).
+    char rlebuf[24];
+    int rlebytes = snprintf(rlebuf, sizeof(rlebuf), "!%d", rle);
+    memcpy(vec + *voff, rlebuf, rlebytes + 1);
+    *voff += rlebytes;
   }else if(rle == 2){
     vec[(*voff)++] = rep;
   }
@@ -605,7 +612,9 @@ wipe_color(sixelband* b, int color, int y, int endy, int startx, int endx,
     }
     ++vec;
     if(x >= endx){
-      strcpy(newvec + voff, vec); // there is always room
+      // there is always room; memcpy of strlen()+1 is byte-identical to
+      // strcpy(), and avoids the MSVC-deprecated strcpy() (C4996)
+      memcpy(newvec + voff, vec, strlen(vec) + 1);
       break;
     }
   }
@@ -1664,7 +1673,9 @@ restore_vec(sixelband* b, int color, int bit, int xoff, int dimx){
       }
       ++vec;
       if(x > xoff){
-        strcpy(v + voff, vec); // there is always room
+        // there is always room; memcpy of strlen()+1 is byte-identical to
+        // strcpy(), and avoids the MSVC-deprecated strcpy() (C4996)
+        memcpy(v + voff, vec, strlen(vec) + 1);
         break;
       }
     }
