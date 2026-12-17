@@ -2553,7 +2553,8 @@ block_on_input(inputctx* ictx, unsigned* rtfd, unsigned* rifd){
     ictx->midescape = 0;
   }
 #ifdef _WIN32
-  int timeoutms = nonblock ? 0 : -1;
+  // wake up periodically so check_console_resize() can notice a resized window
+  int timeoutms = nonblock ? 0 : 100;
   DWORD ncount = 0;
   HANDLE handles[2];
   if(!ictx->stdineof){
@@ -2650,10 +2651,44 @@ block_on_input(inputctx* ictx, unsigned* rtfd, unsigned* rifd){
 #endif
 }
 
+#ifdef _WIN32
+// Windows has no SIGWINCH, and the console input path reads through the CRT,
+// which never surfaces WINDOW_BUFFER_SIZE_EVENT. poll the console geometry
+// instead, and synthesize the signal notcurses expects when it changes.
+static void
+check_console_resize(void){
+  static SHORT lastw = -1;
+  static SHORT lasth = -1;
+  HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+  if(out == NULL || out == INVALID_HANDLE_VALUE){
+    return;
+  }
+  CONSOLE_SCREEN_BUFFER_INFO csbi;
+  if(!GetConsoleScreenBufferInfo(out, &csbi)){
+    return;
+  }
+  SHORT w = (SHORT)(csbi.srWindow.Right - csbi.srWindow.Left + 1);
+  SHORT h = (SHORT)(csbi.srWindow.Bottom - csbi.srWindow.Top + 1);
+  if(lastw < 0 || lasth < 0){
+    lastw = w;
+    lasth = h;
+    return;
+  }
+  if(w != lastw || h != lasth){
+    lastw = w;
+    lasth = h;
+    sigwinch_handler(SIGWINCH);
+  }
+}
+#endif
+
 // populate the ibuf with any new data, up through its size, but do not block.
 // don't loop around this call without some kind of readiness notification.
 static void
 read_inputs_nblock(inputctx* ictx){
+#ifdef _WIN32
+  check_console_resize();
+#endif
   unsigned rtfd, rifd;
   block_on_input(ictx, &rtfd, &rifd);
   // first we read from the terminal, if that's a distinct source.
