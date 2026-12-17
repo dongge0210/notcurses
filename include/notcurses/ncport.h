@@ -10,7 +10,7 @@ extern "C" {
 // 32-bit values to little-endian (as used in the nccell gcluster field). This
 // ought be defined so that it's a a no-op on little-endian builds.
 
-#ifndef __MINGW32__                               // All but Windows
+#ifndef _WIN32                                   // All but Windows
 #include <netinet/in.h>
 #endif
 
@@ -26,7 +26,7 @@ extern "C" {
 #define htole(x) (__bswap_32(htonl(x)))
 #define wcwidth(w) 1 // FIXME lol, no
 #define wcswidth(w, s) (int)(wcslen(w)) // FIXME lol, no
-#elif defined(__MINGW32__)                        // Windows
+#elif defined(_WIN32)                              // Windows (MSVC / MinGW)
 #include <string.h>
 #define wcwidth(w) 1 // FIXME lol, no
 #define wcswidth(w, s) (int)(wcslen(w)) // FIXME lol, no

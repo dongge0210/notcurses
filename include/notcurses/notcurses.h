@@ -1,6 +1,14 @@
 #ifndef NOTCURSES_NOTCURSES
 #define NOTCURSES_NOTCURSES
 
+// MSVC (cl.exe) has no GNU __attribute__. The headers use it only as
+// compiler hints (visibility, nonnull, malloc); drop it for MSVC.
+#if defined(_MSC_VER) && !defined(__clang__)
+#ifndef __attribute__
+#define __attribute__(x)
+#endif
+#endif
+
 #include <time.h>
 #include <ctype.h>
 #include <wchar.h>
@@ -28,7 +36,9 @@ extern "C" {
 #define static API
 #endif
 
-#ifndef __MINGW32__
+#if defined(_MSC_VER)
+#define API
+#elif !defined(__MINGW32__)
 #define API __attribute__((visibility("default")))
 #else
 #define API __declspec(dllexport)
