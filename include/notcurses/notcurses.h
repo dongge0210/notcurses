@@ -24,6 +24,59 @@
 #include <notcurses/nckeys.h>
 #include <notcurses/ncseqs.h>
 
+#if defined(_MSC_VER) && !defined(__clang__)
+// MSVC's UCRT marks wcsrtombs()/wcrtomb() as deprecated (C4996), and its
+// checked _s variants do not support the "query the required length" calling
+// convention the inline helpers below rely on. Windows wchar_t is UTF-16, so
+// encode to UTF-8 directly. Returns the number of bytes written (excluding the
+// terminating NUL), or (size_t)-1 for an invalid sequence. With |dst| NULL,
+// returns the number of bytes required, excluding the NUL.
+static inline size_t
+nc_msvc_utf16_to_utf8(const wchar_t* src, char* dst, size_t dstlen){
+  size_t need = 0;
+  for(const wchar_t* p = src ; *p ; ++p){
+    uint32_t u = (uint16_t)*p;
+    if(u >= 0xD800u && u <= 0xDBFFu){
+      uint16_t lo = (uint16_t)p[1];
+      if(lo < 0xDC00u || lo > 0xDFFFu){
+        return (size_t)-1;
+      }
+      u = 0x10000u + ((u - 0xD800u) << 10) + (lo - 0xDC00u);
+      ++p;
+    }else if(u >= 0xDC00u && u <= 0xDFFFu){
+      return (size_t)-1;
+    }
+    size_t n = u < 0x80u ? 1 : u < 0x800u ? 2 : u < 0x10000u ? 3 : 4;
+    if(dst == NULL){
+      need += n;
+      continue;
+    }
+    if(need + n + 1 > dstlen){
+      return (size_t)-1;
+    }
+    if(n == 1){
+      dst[need++] = (char)u;
+    }else if(n == 2){
+      dst[need++] = (char)(0xC0u | (u >> 6));
+      dst[need++] = (char)(0x80u | (u & 0x3Fu));
+    }else if(n == 3){
+      dst[need++] = (char)(0xE0u | (u >> 12));
+      dst[need++] = (char)(0x80u | ((u >> 6) & 0x3Fu));
+      dst[need++] = (char)(0x80u | (u & 0x3Fu));
+    }else{
+      dst[need++] = (char)(0xF0u | (u >> 18));
+      dst[need++] = (char)(0x80u | ((u >> 12) & 0x3Fu));
+      dst[need++] = (char)(0x80u | ((u >> 6) & 0x3Fu));
+      dst[need++] = (char)(0x80u | (u & 0x3Fu));
+    }
+  }
+  if(dst != NULL){
+    dst[need] = '\0';
+  }
+  return need;
+}
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #define RESTRICT
@@ -900,7 +953,11 @@ nccell_cols(const nccell* c){
 // ncplane, and persists across erases / destruction.
 ALLOC static inline char*
 nccell_strdup(const struct ncplane* n, const nccell* c){
+#if defined(_MSC_VER) && !defined(__clang__)
+  return _strdup(nccell_extended_gcluster(n, c));
+#else
   return strdup(nccell_extended_gcluster(n, c));
+#endif
 }
 
 // Extract the three elements of a nccell.
@@ -2231,6 +2288,21 @@ API int ncplane_putegc_stained(struct ncplane* n, const char* gclust, size_t* sb
 // generate a heap-allocated UTF-8 encoding of the wide string 'src'.
 ALLOC static inline char*
 ncwcsrtombs(const wchar_t* src){
+#if defined(_MSC_VER) && !defined(__clang__)
+  size_t mbytes = nc_msvc_utf16_to_utf8(src, NULL, 0);
+  if(mbytes == (size_t)-1){
+    return NULL;
+  }
+  char* mbstr = (char*)malloc(mbytes + 1); // need cast for c++ callers
+  if(mbstr == NULL){
+    return NULL;
+  }
+  if(nc_msvc_utf16_to_utf8(src, mbstr, mbytes + 1) == (size_t)-1){
+    free(mbstr);
+    return NULL;
+  }
+  return mbstr;
+#else
   mbstate_t ps;
   memset(&ps, 0, sizeof(ps));
   size_t mbytes = wcsrtombs(NULL, &src, 0, &ps);
@@ -2248,6 +2320,7 @@ ncwcsrtombs(const wchar_t* src){
     return NULL;
   }
   return mbstr;
+#endif
 }
 
 // ncplane_putegc(), but following a conversion from wchar_t to UTF-8 multibyte.
@@ -2391,10 +2464,14 @@ ncplane_putwstr_yx(struct ncplane* n, int y, int x, const wchar_t* gclustarr){
   if(mbstr == NULL){
     return -1;
   }
+#if defined(_MSC_VER) && !defined(__clang__)
+  size_t s = nc_msvc_utf16_to_utf8(gclustarr, mbstr, mbytes);
+#else
   mbstate_t ps;
   memset(&ps, 0, sizeof(ps));
   const wchar_t** gend = &gclustarr;
   size_t s = wcsrtombs(mbstr, gend, mbytes, &ps);
+#endif
   if(s == (size_t)-1){
     free(mbstr);
     return -1;
@@ -2434,11 +2511,16 @@ ncplane_pututf32_yx(struct ncplane* n, int y, int x, uint32_t u){
   // we use MB_LEN_MAX (and potentially "waste" a few stack bytes to avoid
   // the greater sin of a VLA (and to be locale-independent).
   char utf8c[MB_LEN_MAX + 1];
+#if defined(_MSC_VER) && !defined(__clang__)
+  wchar_t wca[2] = { (wchar_t)u, 0 };
+  size_t s = nc_msvc_utf16_to_utf8(wca, utf8c, sizeof(utf8c));
+#else
   mbstate_t ps;
   memset(&ps, 0, sizeof(ps));
   // this isn't going to be valid for reconstructued surrogate pairs...
   // we need our own, or to use unistring or something.
   size_t s = wcrtomb(utf8c, (wchar_t)u, &ps);
+#endif
   if(s == (size_t)-1){
     return -1;
   }
