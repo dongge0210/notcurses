@@ -100,7 +100,7 @@ dup_menu_item(ncmenu_int_item* dst, const struct ncmenu_item* src){
   }
   mbstate_t ps;
   memset(&ps, 0, sizeof(ps));
-  size_t shortsize = wcrtomb(NULL, src->shortcut.id, &ps);
+  size_t shortsize = nc_wcrtomb(NULL, src->shortcut.id, &ps);
   if(shortsize == (size_t)-1){
     free(dst->desc);
     return -1;
@@ -115,7 +115,7 @@ dup_menu_item(ncmenu_int_item* dst, const struct ncmenu_item* src){
     return -1;
   }
   memset(&ps, 0, sizeof(ps));
-  size_t mbbytes = wcrtomb(sdup + n, src->shortcut.id, &ps);
+  size_t mbbytes = nc_wcrtomb(sdup + n, src->shortcut.id, &ps);
   if(mbbytes == (size_t)-1){ // shouldn't happen
     free(sdup);
     free(dst->desc);

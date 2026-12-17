@@ -1420,13 +1420,13 @@ int ncdirect_box(ncdirect* n, uint64_t ul, uint64_t ur,
   }
   mbstate_t ps = {0};
   size_t bytes;
-  if((bytes = wcrtomb(hl, wchars[4], &ps)) == (size_t)-1){
+  if((bytes = nc_wcrtomb(hl, wchars[4], &ps)) == (size_t)-1){
     logerror("error converting %lc\n", wchars[4]);
     return -1;
   }
   hl[bytes] = '\0';
   memset(&ps, 0, sizeof(ps));
-  if((bytes = wcrtomb(vl, wchars[5], &ps)) == (size_t)-1){
+  if((bytes = nc_wcrtomb(vl, wchars[5], &ps)) == (size_t)-1){
     logerror("error converting %lc\n", wchars[5]);
     return -1;
   }

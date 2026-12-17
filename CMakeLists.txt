@@ -173,9 +173,6 @@ add_compile_options(/W4 /utf-8)
 # sources still call several of them. NOMINMAX keeps windows.h from defining
 # min/max macros, and the Win10 target level enables the console VT flags.
 add_compile_definitions(
-  _CRT_SECURE_NO_WARNINGS
-  _CRT_NONSTDC_NO_WARNINGS
-  _CRT_DECLARE_NONSTDC_NAMES=1
   _WIN32_WINNT=0x0A00
   WINVER=0x0A00
   NOMINMAX
@@ -439,10 +436,20 @@ target_compile_definitions(notcurses-static
   PRIVATE
    _GNU_SOURCE _DEFAULT_SOURCE
 )
+# MSVC needs the consuming module to mark imported *data* symbols with
+# __declspec(dllimport); shim.c references core's visual_implementation, so
+# link the media wrapper against the static core on MSVC instead.
+if(MSVC)
+target_link_libraries(notcurses
+  PUBLIC
+    notcurses-core-static
+)
+else()
 target_link_libraries(notcurses
   PUBLIC
     notcurses-core
 )
+endif()
 target_link_libraries(notcurses-static
   PUBLIC
     notcurses-core-static

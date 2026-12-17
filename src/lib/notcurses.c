@@ -3273,7 +3273,7 @@ void ncplane_center_abs(const ncplane* n, int* RESTRICT y, int* RESTRICT x){
 int ncplane_putwstr_stained(ncplane* n, const wchar_t* gclustarr){
   mbstate_t ps = {0};
   const wchar_t** wset = &gclustarr;
-  size_t mbytes = wcsrtombs(NULL, wset, 0, &ps);
+  size_t mbytes = nc_wcsrtombs(NULL, wset, 0, &ps);
   if(mbytes == (size_t)-1){
     logerror("error converting wide string");
     return -1;
@@ -3283,7 +3283,7 @@ int ncplane_putwstr_stained(ncplane* n, const wchar_t* gclustarr){
   if(mbstr == NULL){
     return -1;
   }
-  size_t s = wcsrtombs(mbstr, wset, mbytes, &ps);
+  size_t s = nc_wcsrtombs(mbstr, wset, mbytes, &ps);
   if(s == (size_t)-1){
     free(mbstr);
     return -1;

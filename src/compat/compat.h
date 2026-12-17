@@ -16,6 +16,7 @@ extern "C" {
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <wchar.h>
 #if defined(_MSC_VER)
 #include "msvc/msvc_time.h"
 #include <unistd.h>
@@ -46,9 +47,6 @@ typedef intptr_t ssize_t;
 #include <sys/types.h>
 
 #if defined(_MSC_VER)
-#ifndef _CRT_DECLARE_NONSTDC_NAMES
-#define _CRT_DECLARE_NONSTDC_NAMES 1
-#endif
 #ifndef EWOULDBLOCK
 #define EWOULDBLOCK EAGAIN
 #endif
@@ -164,6 +162,108 @@ nc_strerror(int errnum){
 static inline const char*
 nc_strerror(int errnum){
   return strerror(errnum);
+}
+#endif
+
+// MSVC deprecates wcsrtombs()/wcrtomb() (C4996), and its checked _s variants do
+// not support the "query the required length" convention these call sites rely
+// on. Windows wchar_t is UTF-16, so encode to UTF-8 directly on MSVC; POSIX
+// keeps the libc behaviour. Neither wrapper writes a terminating NUL for
+// nc_wcrtomb(), matching wcrtomb(), and *src is left untouched for the
+// length query, matching the existing call sites.
+#if defined(_MSC_VER) && !defined(__clang__)
+static inline size_t
+nc_msvc_wchar_to_utf8(wchar_t wc, char* s){
+  uint32_t u = (uint16_t)wc;
+  if(u >= 0xD800u && u <= 0xDFFFu){
+    return (size_t)-1; // lone surrogate
+  }
+  if(s == NULL){
+    return u < 0x80u ? 1 : u < 0x800u ? 2 : 3;
+  }
+  if(u < 0x80u){
+    s[0] = (char)u;
+    return 1;
+  }
+  if(u < 0x800u){
+    s[0] = (char)(0xC0u | (u >> 6));
+    s[1] = (char)(0x80u | (u & 0x3Fu));
+    return 2;
+  }
+  s[0] = (char)(0xE0u | (u >> 12));
+  s[1] = (char)(0x80u | ((u >> 6) & 0x3Fu));
+  s[2] = (char)(0x80u | (u & 0x3Fu));
+  return 3;
+}
+
+static inline size_t
+nc_wcrtomb(char* s, wchar_t wc, mbstate_t* ps){
+  (void)ps;
+  return nc_msvc_wchar_to_utf8(wc, s);
+}
+
+static inline size_t
+nc_wcsrtombs(char* dst, const wchar_t** src, size_t len, mbstate_t* ps){
+  (void)ps;
+  if(src == NULL || *src == NULL){
+    return (size_t)-1;
+  }
+  size_t need = 0;
+  for(const wchar_t* p = *src ; *p ; ++p){
+    uint32_t u = (uint16_t)*p;
+    if(u >= 0xD800u && u <= 0xDBFFu){
+      uint16_t lo = (uint16_t)p[1];
+      if(lo < 0xDC00u || lo > 0xDFFFu){
+        return (size_t)-1;
+      }
+      ++p;
+      need += 4;
+    }else if(u >= 0xDC00u && u <= 0xDFFFu){
+      return (size_t)-1;
+    }else{
+      need += u < 0x80u ? 1 : u < 0x800u ? 2 : 3;
+    }
+  }
+  if(dst == NULL){
+    return need;
+  }
+  if(need + 1 > len){
+    return (size_t)-1;
+  }
+  size_t w = 0;
+  for(const wchar_t* p = *src ; *p ; ++p){
+    uint32_t u = (uint16_t)*p;
+    if(u >= 0xD800u && u <= 0xDBFFu){
+      uint16_t lo = (uint16_t)p[1];
+      u = 0x10000u + ((u - 0xD800u) << 10) + (lo - 0xDC00u);
+      ++p;
+      dst[w++] = (char)(0xF0u | (u >> 18));
+      dst[w++] = (char)(0x80u | ((u >> 12) & 0x3Fu));
+      dst[w++] = (char)(0x80u | ((u >> 6) & 0x3Fu));
+      dst[w++] = (char)(0x80u | (u & 0x3Fu));
+    }else if(u < 0x80u){
+      dst[w++] = (char)u;
+    }else if(u < 0x800u){
+      dst[w++] = (char)(0xC0u | (u >> 6));
+      dst[w++] = (char)(0x80u | (u & 0x3Fu));
+    }else{
+      dst[w++] = (char)(0xE0u | (u >> 12));
+      dst[w++] = (char)(0x80u | ((u >> 6) & 0x3Fu));
+      dst[w++] = (char)(0x80u | (u & 0x3Fu));
+    }
+  }
+  dst[w] = '\0';
+  return w;
+}
+#else
+static inline size_t
+nc_wcrtomb(char* s, wchar_t wc, mbstate_t* ps){
+  return wcrtomb(s, wc, ps);
+}
+
+static inline size_t
+nc_wcsrtombs(char* dst, const wchar_t** src, size_t len, mbstate_t* ps){
+  return wcsrtombs(dst, src, len, ps);
 }
 #endif
 
