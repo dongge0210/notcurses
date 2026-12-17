@@ -142,6 +142,76 @@ typedef struct {
     clockid_t clock_id;
 } pthread_condattr_t;
 
+struct nc_pthread {
+    HANDLE handle;
+    DWORD id;
+    void* (*fn)(void*);
+    void* arg;
+    void* result;
+    volatile LONG canceled;
+    volatile LONG state; /* 0 running, 1 done, 2 detached */
+    pthread_cond_t* volatile waiting; /* cond we are blocked on, if any */
+};
+
+typedef struct nc_pthread* pthread_t;
+typedef void* pthread_attr_t;
+
+#define PTHREAD_CANCELED ((void*)(intptr_t)-1)
+
+/* ------------------------------------------------------------------ */
+/* thread-local cancellation bookkeeping                              */
+/* ------------------------------------------------------------------ */
+struct nc_pthread;
+
+#define NC_MSVC_CLEANUP_MAX 16
+struct nc_msvc_cleanup {
+    void (*fn)(void*);
+    void* arg;
+};
+
+/* file scope: MSVC only guarantees __declspec(thread) for objects with static
+   storage duration at file scope. */
+static __declspec(thread) struct nc_pthread* nc_msvc_current_thread;
+static __declspec(thread) struct nc_msvc_cleanup nc_msvc_cleanups[NC_MSVC_CLEANUP_MAX];
+static __declspec(thread) int nc_msvc_cleanup_top;
+
+static inline void nc_msvc_cleanup_push(void (*fn)(void*), void* arg) {
+    if (nc_msvc_cleanup_top < NC_MSVC_CLEANUP_MAX) {
+        nc_msvc_cleanups[nc_msvc_cleanup_top].fn = fn;
+        nc_msvc_cleanups[nc_msvc_cleanup_top].arg = arg;
+        ++nc_msvc_cleanup_top;
+    }
+}
+
+static inline void nc_msvc_cleanup_pop(void) {
+    if (nc_msvc_cleanup_top > 0) --nc_msvc_cleanup_top;
+}
+
+static inline void nc_msvc_cleanup_pop_exec(void) {
+    if (nc_msvc_cleanup_top > 0) {
+        --nc_msvc_cleanup_top;
+        nc_msvc_cleanups[nc_msvc_cleanup_top].fn(nc_msvc_cleanups[nc_msvc_cleanup_top].arg);
+    }
+}
+
+/* runs every pending handler, innermost first, as a cancelled thread unwinds */
+static void nc_msvc_cleanup_run_all(void) {
+    while (nc_msvc_cleanup_top > 0) {
+        --nc_msvc_cleanup_top;
+        nc_msvc_cleanups[nc_msvc_cleanup_top].fn(nc_msvc_cleanups[nc_msvc_cleanup_top].arg);
+    }
+}
+
+/* exits the calling thread after cancellation, releasing its bookkeeping */
+static void nc_msvc_exit_canceled(struct nc_pthread* self) {
+    self->result = PTHREAD_CANCELED;
+    if (InterlockedCompareExchange(&self->state, 1, 0) == 2) {
+        CloseHandle(self->handle);
+        free(self);
+    }
+    ExitThread(0);
+}
+
 static inline void nc_msvc_cond_ensure(pthread_cond_t* c) {
     if (c->state != 2) {
         if (InterlockedCompareExchange(&c->state, 1, 0) == 0) {
@@ -199,8 +269,16 @@ static inline int pthread_cond_broadcast(pthread_cond_t* c) {
 static inline int pthread_cond_wait(pthread_cond_t* c, pthread_mutex_t* m) {
     nc_msvc_cond_ensure(c);
     nc_msvc_mutex_ensure(m);
-    if (!SleepConditionVariableCS(&c->cv, &m->cs, INFINITE)) {
+    struct nc_pthread* self = nc_msvc_current_thread;
+    if (self) self->waiting = c;
+    BOOL ok = SleepConditionVariableCS(&c->cv, &m->cs, INFINITE);
+    if (self) self->waiting = NULL;
+    if (!ok) {
         return GetLastError() == ERROR_TIMEOUT ? ETIMEDOUT : EINVAL;
+    }
+    if (self && InterlockedCompareExchange(&self->canceled, 1, 1) == 1) {
+        nc_msvc_cleanup_run_all();
+        nc_msvc_exit_canceled(self);
     }
     return 0;
 }
@@ -228,9 +306,17 @@ static inline int nc_msvc_cond_timedwait_clock(pthread_cond_t* c, pthread_mutex_
         int64_t ms = (total_ns + 999999LL) / 1000000LL;
         timeout = ms >= 0x7FFFFFFFLL ? 0x7FFFFFFE : (DWORD)ms;
     }
-    if (!SleepConditionVariableCS(&c->cv, &m->cs, timeout)) {
+    struct nc_pthread* self = nc_msvc_current_thread;
+    if (self) self->waiting = c;
+    BOOL ok = SleepConditionVariableCS(&c->cv, &m->cs, timeout);
+    if (self) self->waiting = NULL;
+    if (!ok) {
         DWORD err = GetLastError();
         return err == ERROR_TIMEOUT ? ETIMEDOUT : EINVAL;
+    }
+    if (self && InterlockedCompareExchange(&self->canceled, 1, 1) == 1) {
+        nc_msvc_cleanup_run_all();
+        nc_msvc_exit_canceled(self);
     }
     return 0;
 }
@@ -249,23 +335,9 @@ static inline int pthread_cond_clockwait(pthread_cond_t* c, pthread_mutex_t* m,
 /* ------------------------------------------------------------------ */
 /* threads                                                            */
 /* ------------------------------------------------------------------ */
-struct nc_pthread {
-    HANDLE handle;
-    DWORD id;
-    void* (*fn)(void*);
-    void* arg;
-    void* result;
-    volatile LONG canceled;
-    volatile LONG state; /* 0 running, 1 done, 2 detached */
-};
-
-typedef struct nc_pthread* pthread_t;
-typedef void* pthread_attr_t;
-
-#define PTHREAD_CANCELED ((void*)(intptr_t)-1)
-
 static inline unsigned __stdcall nc_pthread_tramp(void* v) {
     struct nc_pthread* p = (struct nc_pthread*)v;
+    nc_msvc_current_thread = p;
     p->id = GetCurrentThreadId();
     p->result = p->fn(p->arg);
     if (InterlockedCompareExchange(&p->state, 1, 0) == 2) {
@@ -306,8 +378,21 @@ static inline int pthread_join(pthread_t t, void** result) {
 static inline int pthread_cancel(pthread_t t) {
     if (!t || !t->handle) return EINVAL;
     DWORD code = 0;
-    if (GetExitCodeThread(t->handle, &code) && code == STILL_ACTIVE) {
-        InterlockedExchange(&t->canceled, 1);
+    if (!GetExitCodeThread(t->handle, &code) || code != STILL_ACTIVE) {
+        return 0;
+    }
+    /* Cooperative cancellation: flag the thread and wake it if it is blocked in
+       a condition variable, so it can run its cleanup handlers (releasing the
+       locks it holds) and exit on its own. TerminateThread() cannot unwind a
+       thread and leaves its locks and CRT state corrupted, so it is only used
+       as a last resort when the thread never reaches a cancellation point. */
+    InterlockedExchange(&t->canceled, 1);
+    pthread_cond_t* c = t->waiting;
+    if (c) {
+        nc_msvc_cond_ensure(c);
+        WakeAllConditionVariable(&c->cv);
+    }
+    if (WaitForSingleObject(t->handle, 500) == WAIT_TIMEOUT) {
         TerminateThread(t->handle, 0);
     }
     return 0;
@@ -370,9 +455,11 @@ static inline int pthread_sigmask(int how, const int* set, int* oldset) {
     return 0;
 }
 
-/* TerminateThread cannot run cleanup handlers; keep the push/pop pair
-   syntactically valid so the call sites build. */
-#define pthread_cleanup_push(routine, arg) do { (void)(arg); (void)(routine);
-#define pthread_cleanup_pop(execute) (void)(execute); } while (0)
+/* A cancelled thread unwinds through these handlers (see pthread_cancel), so
+   locks taken around pthread_cond_wait() are released as POSIX requires. */
+#define pthread_cleanup_push(routine, arg) \
+    do { nc_msvc_cleanup_push((void (*)(void*))(routine), (void*)(arg)); {
+#define pthread_cleanup_pop(execute) \
+    } if (execute) { nc_msvc_cleanup_pop_exec(); } else { nc_msvc_cleanup_pop(); } } while (0)
 
 #endif /* NOTCURSES_MSVC_PTHREAD_H */

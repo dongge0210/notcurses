@@ -2324,6 +2324,51 @@ process_escapes(inputctx* ictx, unsigned char* buf, int* bufused){
 // if we don't have that much data, return 0 and read more. if we determine
 // an error, return -1 to consume 1 byte, restarting the UTF8 lex on the next
 // byte. on a valid UTF8 character, set up the ncinput and return its length.
+#ifdef _WIN32
+// MSVC's wchar_t is 16 bits and mbrtowc() is locale-dependent, so it cannot
+// represent codepoints above the BMP (it fails with EILSEQ). decode UTF-8
+// straight into ncinput's uint32_t id instead.
+static int
+decode_utf8_codepoint(const unsigned char* buf, int len, uint32_t* cp){
+  const unsigned char b0 = buf[0];
+  int n;
+  uint32_t v;
+  if(b0 < 0x80u){
+    *cp = b0;
+    return 1;
+  }else if((b0 & 0xE0u) == 0xC0u){
+    n = 2;
+    v = b0 & 0x1Fu;
+  }else if((b0 & 0xF0u) == 0xE0u){
+    n = 3;
+    v = b0 & 0x0Fu;
+  }else if((b0 & 0xF8u) == 0xF0u){
+    n = 4;
+    v = b0 & 0x07u;
+  }else{
+    return -1;
+  }
+  if(n != len){
+    return -1;
+  }
+  for(int i = 1 ; i < n ; ++i){
+    if((buf[i] & 0xC0u) != 0x80u){
+      return -1;
+    }
+    v = (v << 6) | (buf[i] & 0x3Fu);
+  }
+  // reject overlong encodings, surrogates and out-of-range codepoints
+  if((n == 2 && v < 0x80u) || (n == 3 && v < 0x800u) || (n == 4 && v < 0x10000u)){
+    return -1;
+  }
+  if(v > 0x10FFFFu || (v >= 0xD800u && v <= 0xDFFFu)){
+    return -1;
+  }
+  *cp = v;
+  return n;
+}
+#endif
+
 static int
 process_input(const unsigned char* buf, int buflen, ncinput* ni){
   assert(1 <= buflen);
@@ -2340,6 +2385,14 @@ process_input(const unsigned char* buf, int buflen, ncinput* ni){
     logwarn("utf8 character (%dB) broken across read", cpointlen);
     return 0; // need read more data; we don't have the complete character
   }
+#ifdef _WIN32
+  uint32_t cp;
+  if(decode_utf8_codepoint(buf, cpointlen, &cp) <= 0){
+    logerror("invalid utf8 prefix (%dB) on input", cpointlen);
+    return -1;
+  }
+  ni->id = cp;
+#else
   wchar_t w;
   mbstate_t mbstate = {0};
 //fprintf(stderr, "CANDIDATE: %d cpointlen: %zu cpoint: %d\n", candidate, cpointlen, cpoint[cpointlen]);
@@ -2350,6 +2403,7 @@ process_input(const unsigned char* buf, int buflen, ncinput* ni){
     return -1;
   }
   ni->id = w;
+#endif
   return cpointlen;
 }
 
