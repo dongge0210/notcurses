@@ -1,6 +1,12 @@
 #ifndef NOTCURSES_COMPAT
 #define NOTCURSES_COMPAT
 
+#if defined(_MSC_VER) && !defined(__clang__)
+#ifndef __attribute__
+#define __attribute__(x)
+#endif
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -10,6 +16,32 @@ extern "C" {
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#if defined(_MSC_VER)
+#include "msvc/msvc_time.h"
+#include <unistd.h>
+#include <io.h>
+#ifndef NOTCURSES_PID_T_DEFINED
+#define NOTCURSES_PID_T_DEFINED
+typedef int pid_t;
+#endif
+#ifndef NOTCURSES_SSIZE_T_DEFINED
+#define NOTCURSES_SSIZE_T_DEFINED
+typedef intptr_t ssize_t;
+#endif
+#ifndef restrict
+#define restrict __restrict
+#endif
+#ifndef strdup
+#define strdup _strdup
+#endif
+#ifndef strcasecmp
+#define strcasecmp _stricmp
+#define strncasecmp _strnicmp
+#endif
+#ifndef fwide
+#define fwide(fp, mode) 0
+#endif
+#endif
 #include <pthread.h>
 #include <sys/types.h>
 
@@ -37,7 +69,11 @@ path_separator(void){
 #define TCSAFLUSH 0
 #define TCSANOW   0
 #define O_NOCTTY  0
+#ifdef _MSC_VER
+#define O_CLOEXEC _O_NOINHERIT
+#else
 #define O_CLOEXEC O_NOINHERIT
+#endif
 #define O_NONBLOCK 0
 #define O_DIRECTORY 0
 #define S_IFLNK 0
@@ -47,8 +83,13 @@ path_separator(void){
 #define SIGCONT 0
 #define SIGWINCH 0
 #define SIGSTOP 0
+#if defined(__MINGW32__)
 #define gettimeofday mingw_gettimeofday
+#endif
 #define sigaddset(x, y)
+#define sigdelset(x, y) ((void)(x), (void)(y))
+#define sigfillset(x) ((void)(x))
+#define sigemptyset(x) ((void)(x))
 typedef struct siginfo_t {
   int aieeee;
 } siginfo_t;
