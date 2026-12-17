@@ -1785,7 +1785,7 @@ build_cflow_automaton(inputctx* ictx){
     const char* cflow;
     triefunc fxn;
   } csis[] = {
-    // CSI (\e[)
+    // CSI (\x1b[)
     { "[E", simple_cb_begin, },
     { "[<\\N;\\N;\\NM", mouse_press_cb, },
     { "[<\\N;\\N;\\Nm", mouse_release_cb, },
@@ -1858,12 +1858,12 @@ build_cflow_automaton(inputctx* ictx){
     { "[>83;\\N;0c", da2_screen_cb, },
     { "[>\\N;\\N;\\Nc", da2_cb, },
     { "[=67;84;101;114;109;\\Dc", da1_syncterm_cb, }, // CSI da1 form as issued by SyncTERM
-    // DCS (\eP...ST)
+    // DCS (\x1bP...ST)
     { "P0+\\S", NULL, }, // negative XTGETTCAP
     { "P1+r\\S", tcap_cb, }, // positive XTGETTCAP
     { "P!|\\S", tda_cb, }, // DCS da3 form used by XTerm
     { "P>|\\S", xtversion_cb, },
-    // OSC (\e_...ST)
+    // OSC (\x1b_...ST)
     { "_G\\S", kittygraph_cb, },
     // a mystery to everyone!
     { "]10;rgb:\\S", fgdef_cb, },

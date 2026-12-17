@@ -50,7 +50,7 @@ uint32_t* ncsixel_as_rgba(const char *sx, unsigned leny, unsigned lenx){
   unsigned rle = 1;
   while(*sx){
 //fprintf(stderr, "SX: %u 0x%02x %c\n", *sx, *sx, *sx);
-    if(*sx == '\e'){
+    if(*sx == '\x1b'){
       break;
     }
     if(state == STATE_WANT_HASH){

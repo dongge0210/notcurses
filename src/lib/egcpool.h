@@ -1,6 +1,12 @@
 #ifndef NOTCURSES_EGCPOOL
 #define NOTCURSES_EGCPOOL
 
+#if defined(_MSC_VER) && !defined(__clang__)
+#ifndef __attribute__
+#define __attribute__(x)
+#endif
+#endif
+
 #include <wchar.h>
 #include <errno.h>
 #include <stdio.h>

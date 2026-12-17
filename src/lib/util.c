@@ -10,6 +10,7 @@
 #endif
 #else
 #include <winsock2.h>
+#include <windows.h>
 #define SECURITY_WIN32
 #include <secext.h>
 #include <sysinfoapi.h>

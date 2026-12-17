@@ -1,6 +1,12 @@
 #ifndef NOTCURSES_FBUF
 #define NOTCURSES_FBUF
 
+#if defined(_MSC_VER) && !defined(__clang__)
+#ifndef __attribute__
+#define __attribute__(x)
+#endif
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -251,7 +257,7 @@ fbuf_free(fbuf* f){
   if(f){
 //    logdebug("Releasing from %" PRIu32 "B (%" PRIu32 "B)", f->size, f->used);
     if(f->buf){
-#if __linux__
+#if defined(__linux__)
       if(munmap(f->buf, f->size)){
         //logwarn("Error unmapping alloc (%s)", strerror(errno));
       }
@@ -290,6 +296,10 @@ blocking_write(int fd, const char* buf, size_t buflen){
         .revents = 0,
       };
       poll(&pfd, 1, -1);
+    }
+#elif defined(_MSC_VER)
+    if(written < buflen){
+      Sleep(1); // avoid spinning if _write reports a retryable error
     }
 #endif
   }

@@ -81,8 +81,8 @@ get_default_geometry(tinfo* ti){
 }
 
 // we found Sixel support -- set up its API. invert80 refers to whether the
-// terminal implements DECSDM correctly (enabling it with \e[?80h), or inverts
-// the meaning (*disabling* it with \e[?80h) (we always want it disabled).
+// terminal implements DECSDM correctly (enabling it with \x1b[?80h), or inverts
+// the meaning (*disabling* it with \x1b[?80h) (we always want it disabled).
 static inline void
 setup_sixel_bitmaps(tinfo* ti, int fd, unsigned forcesdm, unsigned invert80){
   if(forcesdm){
@@ -411,8 +411,8 @@ init_terminfo_esc(tinfo* ti, const char* name, escape_e idx,
 // GNU screen passes this on to the underlying terminal rather than answering itself,
 // unlike most other queries, so send this first since it will take longer to be
 // answered. note the "\x1b]"; this is an Operating System Command, not CSI.
-#define DEFBGQ "\x1b]11;?\e\\"
-#define DEFFGQ "\x1b]10;?\e\\"
+#define DEFBGQ "\x1b]11;?\x1b\\"
+#define DEFFGQ "\x1b]10;?\x1b\\"
 
 // FIXME ought be using the u7 terminfo string here, if it exists. the great
 // thing is, if we get a response to this, we know we can use it for u7!
@@ -490,7 +490,7 @@ send_initial_directives(queried_terminals_e qterm, int fd){
     for(size_t q = 1 ; q < sizeof(qsets) / sizeof(*qsets) ; ++q){
       int len = 0;
       for(int i = qsets[q - 1] ; i < qsets[q] ; ++i){
-        len += sprintf(pqueries + len, "\x1b]4;%d;?\e\\", i);
+        len += sprintf(pqueries + len, "\x1b]4;%d;?\x1b\\", i);
         assert(len < PQUERYBUFLEN);
       }
       if(blocking_write(fd, pqueries, len)){
@@ -1477,7 +1477,7 @@ int interrogate_terminfo(tinfo* ti, FILE* out, unsigned utf8,
     }
   }
   if(get_escape(ti, ESCAPE_BOLD)){
-    if(grow_esc_table(ti, "\e[22m", ESCAPE_NOBOLD, &tablelen, &tableused)){
+    if(grow_esc_table(ti, "\x1b[22m", ESCAPE_NOBOLD, &tablelen, &tableused)){
       goto err;
     }
   }
@@ -1614,7 +1614,9 @@ int tiocgwinsz(int fd, struct winsize* ws){
   }
 #else
   (void)fd;
-  (void)ws;
+  if(ws){
+    memset(ws, 0, sizeof(*ws));
+  }
 #endif
   return 0;
 }
@@ -1671,8 +1673,8 @@ int putenv_term(const char* tname){
 #ifndef _WIN32
   if(setenv(ENVVAR, tname, 1)){
 #else
-  SetEnvironmentVariable(ENVVAR, NULL); // clear it from environment
-  if(!SetEnvironmentVariable(ENVVAR, tname)){ // set it
+  SetEnvironmentVariableA(ENVVAR, NULL); // clear it from environment
+  if(!SetEnvironmentVariableA(ENVVAR, tname)){ // set it
 #endif
     logerror("error exporting " ENVVAR "=%s (%s)", tname, strerror(errno));
     return -1;

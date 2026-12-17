@@ -1,6 +1,12 @@
 #ifndef NOTCURSES_TERMDESC
 #define NOTCURSES_TERMDESC
 
+#if defined(_MSC_VER) && !defined(__clang__)
+#ifndef __attribute__
+#define __attribute__(x)
+#endif
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -182,7 +188,7 @@ typedef struct tinfo {
   // ought we issue gratuitous HPAs to work around ambiguous widths?
   unsigned gratuitous_hpa;
 
-  // if we get a reply to our initial \e[18t cell geometry query, it will
+  // if we get a reply to our initial \x1b[18t cell geometry query, it will
   // replace these values. note that LINES/COLUMNS cannot be used to limit
   // the output region; use margins for that, if necessary.
   int default_rows;          // LINES environment var / lines terminfo / 24

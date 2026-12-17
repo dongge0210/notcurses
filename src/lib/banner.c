@@ -2,8 +2,16 @@
 #include <curses.h>
 #ifdef USE_DEFLATE
 #include <libdeflate.h>
-#else
+#elif !defined(NOTCURSES_NO_ZLIB)
 #include <zlib.h>
+#endif
+
+#if defined(_MSC_VER) && !defined(__clang__)
+#define NC_STR1_(x) #x
+#define NC_STR_(x) NC_STR1_(x)
+#define NC_COMPILER_VERSION_STRING NC_STR_(_MSC_FULL_VER)
+#else
+#define NC_COMPILER_VERSION_STRING __VERSION__
 #endif
 
 // only invoked without suppress banners flag. prints various warnings based on
@@ -73,28 +81,32 @@ int init_banner(const notcurses* nc, fbuf* f){
     fbuf_printf(f, "%u colors" NL "%s%s%s (%s)" NL "%sterminfo %s zlib %s GPM %s" NL,
                 nc->tcache.caps.colors, clreol,
 #endif
-#ifdef __clang__
+#if defined(__clang__)
             "", // name is contained in __VERSION__
-#else
-#ifdef __GNUC__
+#elif defined(__GNUC__)
             "gcc-",
+#elif defined(_MSC_VER)
+            "msvc-",
 #else
-#error "Unknown compiler"
+            "cc-",
 #endif
-#endif
-            __VERSION__,
-#ifdef __BYTE_ORDER__
+            NC_COMPILER_VERSION_STRING,
+#if defined(__BYTE_ORDER__)
 #if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
             "LE",
 #else
             "BE",
 #endif
+#elif defined(_WIN32)
+            "LE", // all supported Windows targets are little-endian
 #else
 #error "No __BYTE_ORDER__ definition"
 #endif
             clreol, ncver,
 #ifdef USE_DEFLATE
             LIBDEFLATE_VERSION_STRING,
+#elif defined(NOTCURSES_NO_ZLIB)
+            "none",
 #else
             ZLIB_VERSION,
 #endif

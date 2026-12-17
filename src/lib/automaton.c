@@ -441,7 +441,7 @@ insert_path(automaton* a, const char* seq){
           return NULL;
         }
       }else if(c == 'S' || c == 'R'){
-        // strings always end with ST ("\e\\") or at least ("\e")
+        // strings always end with ST ("\x1b\\") or at least ("\x1b")
         if((eptr = esctrie_make_string(a, eptr, c == 'R')) == NULL){
           return NULL;
         }

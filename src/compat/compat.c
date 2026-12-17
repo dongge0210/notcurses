@@ -11,6 +11,7 @@
 #ifdef _MSC_VER
 #include <errno.h>
 #include <stdarg.h>
+#include <winreg.h>
 #include <term.h>
 #include <unictype.h>
 #include <unigbrk.h>
@@ -45,8 +46,15 @@ err:
 }
 
 char* strndup(const char* str, size_t size){
-  if(size == 0){
+  if(str == NULL){
     return NULL;
+  }
+  if(size == 0){
+    char* empty = malloc(1);
+    if(empty){
+      empty[0] = '\0';
+    }
+    return empty;
   }
   // t is how many bytes we're copying from the old string (not including
   // any NUL terminator). it cannot be larger than strlen(str), nor can it
@@ -313,6 +321,10 @@ int del_curterm(TERMINAL* termp){
 
 char* termname(void){
   return (char*)"windows";
+}
+
+const char* curses_version(void){
+  return "notcurses";
 }
 
 char* tiparm(const char* fmt, ...){

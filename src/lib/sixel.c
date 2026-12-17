@@ -1326,7 +1326,7 @@ write_sixel_payload(fbuf* f, const sixelmap* map){
       return -1;
     }
   }
-  if(fbuf_puts(f, "\e\\") < 0){
+  if(fbuf_puts(f, "\x1b\\") < 0){
     return -1;
   }
   return 0;
@@ -1586,7 +1586,7 @@ sixel_init_core(tinfo* ti, const char* initstr, int fd){
 //  emitted. we don't need this for rendered mode, but we do want it for
 //  direct mode. it causes us no problems, so always set it.
 int sixel_init_forcesdm(tinfo* ti, int fd){
-  return sixel_init_core(ti, "\e[?80l\e[?8452h", fd);
+  return sixel_init_core(ti, "\x1b[?80l\x1b[?8452h", fd);
 }
 
 int sixel_init_inverted(tinfo* ti, int fd){
@@ -1594,13 +1594,13 @@ int sixel_init_inverted(tinfo* ti, int fd){
   // we must use 80h rather than the correct 80l. this grows out of a
   // misunderstanding in XTerm through patchlevel 368, which was widely
   // copied into other terminals.
-  return sixel_init_core(ti, "\e[?80h\e[?8452h", fd);
+  return sixel_init_core(ti, "\x1b[?80h\x1b[?8452h", fd);
 }
 
 // if we aren't sure of the semantics of the terminal we're speaking with,
 // don't touch DECSDM at all. it's almost certainly set up the way we want.
 int sixel_init(tinfo* ti, int fd){
-  return sixel_init_core(ti, "\e[?8452h", fd);
+  return sixel_init_core(ti, "\x1b[?8452h", fd);
 }
 
 // restore the |yoff|th bit of the sixel at |xoff| for the specified vec

@@ -45,6 +45,18 @@ typedef intptr_t ssize_t;
 #include <pthread.h>
 #include <sys/types.h>
 
+#if defined(_MSC_VER)
+#ifndef _CRT_DECLARE_NONSTDC_NAMES
+#define _CRT_DECLARE_NONSTDC_NAMES 1
+#endif
+#ifndef EWOULDBLOCK
+#define EWOULDBLOCK EAGAIN
+#endif
+#ifndef EINTR
+#define EINTR 4
+#endif
+#endif
+
 #define NANOSECS_IN_SEC 1000000000ul
 
 #ifdef __APPLE__
@@ -95,7 +107,17 @@ typedef struct siginfo_t {
 } siginfo_t;
 #define sigset_t int
 #define nl_langinfo(x) "UTF-8"
-#define ppoll(w, x, y, z) WSAPoll((w), (x), (y))
+static inline int nc_msvc_ppoll(struct pollfd* fds, unsigned long nfds,
+                                const struct timespec* ts, const void* sigmask){
+  (void)sigmask;
+  int timeout = -1;
+  if(ts != NULL){
+    long long ms = (long long)ts->tv_sec * 1000LL + ts->tv_nsec / 1000000L;
+    timeout = ms > 0x7FFFFFFFLL ? 0x7FFFFFFF : (int)ms;
+  }
+  return WSAPoll(fds, nfds, timeout);
+}
+#define ppoll(w, x, y, z) nc_msvc_ppoll((w), (x), (y), (z))
 pid_t waitpid(pid_t pid, int* ret, int flags);
 struct winsize {
  unsigned short ws_row;

@@ -22,6 +22,18 @@ int tigetflag(const char* capname);
 int setupterm(const char* term, int fildes, int* errret);
 int del_curterm(TERMINAL* termp);
 char* termname(void);
+const char* curses_version(void);
+
+/* ncurses attribute bits referenced by termdesc.c's ncv mask logic. */
+#ifndef A_UNDERLINE
+#define A_UNDERLINE 0x00020000
+#endif
+#ifndef A_BOLD
+#define A_BOLD      0x00200000
+#endif
+#ifndef A_ITALIC
+#define A_ITALIC    0x04000000
+#endif
 
 /* ncurses alias for tparm; expands a terminfo parameterized string. */
 char* tiparm(const char* fmt, ...);

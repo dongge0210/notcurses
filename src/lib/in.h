@@ -1,6 +1,12 @@
 #ifndef NOTCURSES_IN
 #define NOTCURSES_IN
 
+#if defined(_MSC_VER) && !defined(__clang__)
+#ifndef __attribute__
+#define __attribute__(x)
+#endif
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif

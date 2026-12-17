@@ -2,7 +2,7 @@
 #include "base64.h"
 #ifdef USE_DEFLATE
 #include <libdeflate.h>
-#else
+#elif !defined(NOTCURSES_NO_ZLIB)
 #include <zlib.h>
 #endif
 
@@ -535,10 +535,10 @@ int kitty_commit(fbuf* f, sprixel* s, unsigned noscroll){
   loginfo("committing Kitty graphic id %u", s->id);
   int i;
   if(s->pxoffx || s->pxoffy){
-    i = fbuf_printf(f, "\e_Ga=p,i=%u,p=1,X=%u,Y=%u%s,q=2\e\\", s->id,
+    i = fbuf_printf(f, "\x1b_Ga=p,i=%u,p=1,X=%u,Y=%u%s,q=2\x1b\\", s->id,
                     s->pxoffx, s->pxoffy, noscroll ? ",C=1" : "");
   }else{
-    i = fbuf_printf(f, "\e_Ga=p,i=%u,p=1,q=2%s\e\\", s->id, noscroll ? ",C=1" : "");
+    i = fbuf_printf(f, "\x1b_Ga=p,i=%u,p=1,q=2%s\x1b\\", s->id, noscroll ? ",C=1" : "");
   }
   if(i < 0){
     return -1;
@@ -616,6 +616,11 @@ encode_and_chunkify(fbuf* f, const unsigned char* buf, size_t blen, unsigned com
 static int
 deflate_buf(void* buf, fbuf* f, int dimy, int dimx){
   const size_t blen = dimx * dimy * 4;
+#if defined(NOTCURSES_NO_ZLIB)
+  (void)dimy;
+  (void)dimx;
+  return encode_and_chunkify(f, buf, blen, 0);
+#else
   void* cbuf = NULL;
   size_t clen = 0;
 #ifdef USE_DEFLATE
@@ -669,6 +674,7 @@ deflate_buf(void* buf, fbuf* f, int dimy, int dimx){
   }
   free(cbuf);
   return ret;
+#endif
 }
 
 // copy |encodeable| ([1..3]) pixels from |src| to the buffer |dst|, setting
@@ -783,7 +789,7 @@ write_kitty_data(fbuf* f, int linesize, int leny, int lenx, int cols,
       // alas. see https://github.com/dankamongmen/notcurses/issues/1910 =[.
       // parse_start isn't used in animation mode, so no worries about the
       // fact that this doesn't complete the header in that case.
-      *parse_start = fbuf_printf(f, "\e_Gf=32,s=%d,v=%d,i=%d,p=1,a=t,%s",
+      *parse_start = fbuf_printf(f, "\x1b_Gf=32,s=%d,v=%d,i=%d,p=1,a=t,%s",
                                  lenx, leny, s->id,
                                  animated ? "q=2" : chunks ? "m=1;" : "q=2;");
       if(*parse_start < 0){
@@ -796,7 +802,7 @@ write_kitty_data(fbuf* f, int linesize, int leny, int lenx, int cols,
       // handled following deflate.
     }else{
       if(!animated){
-        if(fbuf_printf(f, "\e_G%sm=%d;", chunks ? "" : "q=2,", chunks ? 1 : 0) < 0){
+        if(fbuf_printf(f, "\x1b_G%sm=%d;", chunks ? "" : "q=2,", chunks ? 1 : 0) < 0){
           goto err;
         }
       }
@@ -959,7 +965,7 @@ int kitty_rebuild_selfref(sprixel* s, int ycell, int xcell, uint8_t* auxvec){
   const int xlen = xstart + cellpxx > s->pixx ? s->pixx - xstart : cellpxx;
   const int ylen = ystart + cellpxy > s->pixy ? s->pixy - ystart : cellpxy;
   logdebug("rematerializing %u at %d/%d (%dx%d)", s->id, ycell, xcell, ylen, xlen);
-  fbuf_printf(f, "\e_Ga=c,x=%d,y=%d,X=%d,Y=%d,w=%d,h=%d,i=%d,r=1,c=2,q=2;\x1b\\",
+  fbuf_printf(f, "\x1b_Ga=c,x=%d,y=%d,X=%d,Y=%d,w=%d,h=%d,i=%d,r=1,c=2,q=2;\x1b\\",
               xcell * cellpxx, ycell * cellpxy,
               xcell * cellpxx, ycell * cellpxy,
               xlen, ylen, s->id);
@@ -996,7 +1002,7 @@ int kitty_rebuild_animation(sprixel* s, int ycell, int xcell, uint8_t* auxvec){
     if(totalout == 0){
       const int c = kitty_anim_auxvec_blitsource_p(s, auxvec) ? 2 : 1;
       const int r = kitty_anim_auxvec_blitsource_p(s, auxvec) ? 1 : 2;
-      if(fbuf_printf(f, "\e_Ga=f,x=%d,y=%d,s=%d,v=%d,i=%d,X=1,c=%d,r=%d,%s;",
+      if(fbuf_printf(f, "\x1b_Ga=f,x=%d,y=%d,s=%d,v=%d,i=%d,X=1,c=%d,r=%d,%s;",
                      xcell * cellpxx, ycell * cellpxy, xlen, ylen,
                      s->id, c, r, chunks ? "m=1" : "q=2") < 0){
         return -1;
@@ -1129,7 +1135,7 @@ int kitty_blit_selfref(ncplane* n, int linesize, const void* data,
 
 int kitty_remove(int id, fbuf* f){
   loginfo("removing graphic %u", id);
-  if(fbuf_printf(f, "\e_Ga=d,d=I,i=%d\e\\", id) < 0){
+  if(fbuf_printf(f, "\x1b_Ga=d,d=I,i=%d\x1b\\", id) < 0){
     return -1;
   }
   return 0;
@@ -1198,7 +1204,7 @@ int kitty_move(sprixel* s, fbuf* f, unsigned noscroll, int yoff, int xoff){
   int ret = 0;
   if(goto_location(ncplane_notcurses(s->n), f, targy + yoff, targx + xoff, s->n)){
     ret = -1;
-  }else if(fbuf_printf(f, "\e_Ga=p,i=%d,p=1,q=2%s\e\\", s->id,
+  }else if(fbuf_printf(f, "\x1b_Ga=p,i=%d,p=1,q=2%s\x1b\\", s->id,
                        noscroll ? ",C=1" : "") < 0){
     ret = -1;
   }

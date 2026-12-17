@@ -7,8 +7,6 @@
 
 #include <intrin.h>
 
-#define _Atomic
-
 typedef volatile long atomic_int;
 typedef volatile long atomic_uint_fast32_t;
 

@@ -1,6 +1,12 @@
 #ifndef NOTCURSES_INTERNAL
 #define NOTCURSES_INTERNAL
 
+#if defined(_MSC_VER) && !defined(__clang__)
+#ifndef __attribute__
+#define __attribute__(x)
+#endif
+#endif
+
 #include "lib/egcpool.h"
 #include "version.h"
 #include "builddef.h"
@@ -38,10 +44,14 @@
 #include "lib/gpm.h"
 
 
-#ifndef _WIN32
+#ifndef API
+#if !defined(_WIN32)
 #define API __attribute__((visibility("default")))
-#else
+#elif defined(__MINGW32__)
 #define API __declspec(dllexport)
+#else
+#define API /* MSVC: shared builds use WINDOWS_EXPORT_ALL_SYMBOLS */
+#endif
 #endif
 #define ALLOC __attribute__((malloc)) __attribute__((warn_unused_result))
 

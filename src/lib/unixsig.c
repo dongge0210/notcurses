@@ -4,7 +4,11 @@
 #include "internal.h"
 
 // primarily drive ownership off an atomic, safely used within a signal handler
+#ifdef _MSC_VER
+static void* signal_nc; // atomic_* macros in the MSVC shim do the interlocking
+#else
 static void* _Atomic signal_nc;
+#endif
 
 #ifdef _WIN32
 int block_signals(sigset_t* old_blocked_signals){

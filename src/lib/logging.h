@@ -1,6 +1,12 @@
 #ifndef NOTCURSES_LOGGING
 #define NOTCURSES_LOGGING
 
+#if defined(_MSC_VER) && !defined(__clang__)
+#ifndef __attribute__
+#define __attribute__(x)
+#endif
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -19,44 +25,60 @@ nclog(const char* fmt, ...){
   va_end(va);
 }
 
-#define logpanic(fmt, ...) do{ \
+// MSVC's conformant preprocessor (/Zc:preprocessor, implied by /std:c17)
+// has no GNU ", ##__VA_ARGS__" comma elision. Pass the whole pack through as
+// __VA_ARGS__ instead, so a call with no extra arguments is just as valid.
+static inline void nclog_at(const char* func, int line, const char* fmt, ...)
+__attribute__ ((format (printf, 3, 4)));
+
+static inline void
+nclog_at(const char* func, int line, const char* fmt, ...){
+  va_list va;
+  fprintf(stderr, "%s:%d:", func, line);
+  va_start(va, fmt);
+  vfprintf(stderr, fmt, va);
+  va_end(va);
+  fputs(NL, stderr);
+}
+
+#define logpanic(...) do{ \
   if(loglevel >= NCLOGLEVEL_PANIC){ \
-    nclog("%s:%d:" fmt NL, __func__, __LINE__, ##__VA_ARGS__); } \
+    nclog_at(__func__, __LINE__, __VA_ARGS__); } \
   } while(0);
 
-#define logfatal(fmt, ...) do{ \
+#define logfatal(...) do{ \
   if(loglevel >= NCLOGLEVEL_FATAL){ \
-    nclog("%s:%d:" fmt NL, __func__, __LINE__, ##__VA_ARGS__); } \
+    nclog_at(__func__, __LINE__, __VA_ARGS__); } \
   } while(0);
 
-#define logerror(fmt, ...) do{ \
+#define logerror(...) do{ \
   if(loglevel >= NCLOGLEVEL_ERROR){ \
-    nclog("%s:%d:" fmt NL, __func__, __LINE__, ##__VA_ARGS__); } \
+    nclog_at(__func__, __LINE__, __VA_ARGS__); } \
   } while(0);
 
-#define logwarn(fmt, ...) do{ \
+#define logwarn(...) do{ \
   if(loglevel >= NCLOGLEVEL_WARNING){ \
-    nclog("%s:%d:" fmt NL, __func__, __LINE__, ##__VA_ARGS__); } \
+    nclog_at(__func__, __LINE__, __VA_ARGS__); } \
   } while(0);
 
-#define loginfo(fmt, ...) do{ \
+#define loginfo(...) do{ \
   if(loglevel >= NCLOGLEVEL_INFO){ \
-    nclog("%s:%d:" fmt NL, __func__, __LINE__, ##__VA_ARGS__); } \
+    nclog_at(__func__, __LINE__, __VA_ARGS__); } \
   } while(0);
 
-#define logverbose(fmt, ...) do{ \
+#define logverbose(...) do{ \
   if(loglevel >= NCLOGLEVEL_VERBOSE){ \
-    nclog("%s:%d:" fmt NL, __func__, __LINE__, ##__VA_ARGS__); } \
+    nclog_at(__func__, __LINE__, __VA_ARGS__); } \
   } while(0);
 
-#define logdebug(fmt, ...) do{ \
+#define logdebug(...) do{ \
   if(loglevel >= NCLOGLEVEL_DEBUG){ \
-    nclog("%s:%d:" fmt NL, __func__, __LINE__, ##__VA_ARGS__); } \
+    nclog_at(__func__, __LINE__, __VA_ARGS__); } \
   } while(0);
 
-#define logtrace(fmt, ...) do{ \
+#define logtrace(...) do{ \
   if(loglevel >= NCLOGLEVEL_TRACE){ \
-    nclog("%s:%d:" fmt NL, __func__, __LINE__, ##__VA_ARGS__); } \
+    nclog_at(__func__, __LINE__, __VA_ARGS__); } \
   } while(0);
 
 #ifdef __cplusplus
