@@ -67,6 +67,8 @@ int prepare_windows_terminal(tinfo* ti, size_t* tablelen, size_t* tableused){
     logerror("couldn't get input console mode");
     return -1;
   }
+  ti->inmoderestored = inmode;
+  ti->inmoderestored_valid = 1;
   // we don't explicitly disable ENABLE_ECHO_INPUT and ENABLE_LINE_INPUT
   // yet; those are handled in cbreak_mode(). just get ENABLE_INSERT_MODE.
   inmode &= ~ENABLE_INSERT_MODE;

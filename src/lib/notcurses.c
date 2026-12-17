@@ -141,6 +141,14 @@ notcurses_stop_minimal(void* vnc, void** altstack, int errret){
   if(fbuf_flush(f, nc->ttyfp)){
     ret = -1;
   }
+#ifdef _WIN32
+  if(nc->tcache.inmoderestored_valid){
+    if(!SetConsoleMode(nc->tcache.inhandle, nc->tcache.inmoderestored)){
+      ret = -1;
+    }
+    nc->tcache.inmoderestored_valid = 0;
+  }
+#endif
   if(nc->tcache.ttyfd >= 0){
     ret |= notcurses_mice_disable(nc);
     if(nc->tcache.tpreserved){

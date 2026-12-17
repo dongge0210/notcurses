@@ -1356,6 +1356,13 @@ int interrogate_terminfo(tinfo* ti, FILE* out, unsigned utf8,
     logpanic("failed opening Windows ConPTY");
     return -1;
   }
+  // disable echo and line input before any interrogation: with them still on,
+  // the terminal's replies get echoed onto the screen instead of being
+  // consumed as input, and input stays line-buffered until a newline.
+  if(cbreak_mode(ti)){
+    logpanic("couldn't enter cbreak mode on the console");
+    return -1;
+  }
 #else
   ti->qterm = unix_early_matches(termtype);
 #if defined(__linux__)
@@ -1554,6 +1561,12 @@ err:
     free(ti->tpreserved);
     ti->tpreserved = NULL;
   }
+#ifdef _WIN32
+  if(ti->inmoderestored_valid){
+    (void)SetConsoleMode(ti->inhandle, ti->inmoderestored);
+    ti->inmoderestored_valid = 0;
+  }
+#endif
   stop_inputlayer(ti);
   free(ti->esctable);
   free(ti->termversion);

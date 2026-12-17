@@ -208,6 +208,8 @@ typedef struct tinfo {
 #elif defined(_WIN32)
   HANDLE inhandle;
   HANDLE outhandle;
+  DWORD inmoderestored;      // console input mode upon entry
+  int inmoderestored_valid;  // whether inmoderestored holds a mode
 #endif
 
   // kitty keyboard protocol level. we initialize this to UINT_MAX, in case we
