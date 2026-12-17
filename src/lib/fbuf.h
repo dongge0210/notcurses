@@ -206,7 +206,7 @@ fbuf_putint(fbuf* f, int n){
     assert(r >= 0 && (uint64_t)r <= f->size - f->used);
     return -1; // FIXME grow?
   }
-  f->used += r;
+  f->used += (uint64_t)r; // r was checked non-negative above
   return r;
 }
 
@@ -220,7 +220,7 @@ fbuf_putuint(fbuf* f, int n){
     assert(r >= 0 && (uint64_t)r <= f->size - f->used);
     return -1; // FIXME grow?
   }
-  f->used += r;
+  f->used += (uint64_t)r; // r was checked non-negative above
   return r;
 }
 

@@ -8,6 +8,10 @@
 #endif
 #ifdef _WIN32
 #include <winsock2.h>
+#ifdef _MSC_VER
+#include <share.h>     // _SH_DENYNO
+#include <sys/stat.h>  // _S_IREAD, _S_IWRITE
+#endif
 #else
 #include <spawn.h>
 #endif
@@ -467,7 +471,20 @@ int get_tty_fd(FILE* ttyfp){
     }
   }
   if(fd < 0){
+#ifdef _MSC_VER
+    // the UCRT marks _open() as deprecated; _sopen_s() is the conforming
+    // checked entry point and reports failure through its return value
+    int sfd = -1;
+    const errno_t err = _sopen_s(&sfd, "/dev/tty", O_RDWR | O_CLOEXEC | O_NOCTTY,
+                                 _SH_DENYNO, _S_IREAD | _S_IWRITE);
+    if(err != 0){
+      errno = err;
+      sfd = -1;
+    }
+    fd = sfd;
+#else
     fd = open("/dev/tty", O_RDWR | O_CLOEXEC | O_NOCTTY);
+#endif
     if(fd < 0){
       loginfo("couldn't open /dev/tty (%s)", nc_strerror(errno));
     }else{

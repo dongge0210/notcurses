@@ -372,7 +372,7 @@ typedef struct notcurses {
 
   // desired margins (best-effort only), copied in from notcurses_options
   int margin_t, margin_b, margin_r, margin_l;
-  int loglevel;
+  ncloglevel_e loglevel;
   ncpalette palette; // 256-indexed palette can be used instead of/with RGB
   bool palette_damage[NCPALETTESIZE];
   bool touched_palette; // have we ever changed a palette entry?
@@ -1466,7 +1466,7 @@ pool_blit_direct(egcpool* pool, nccell* c, const char* gcluster, int bytes, int 
     logerror("not loading control character %u", *(const unsigned char*)gcluster);
     return -1;
   }
-  c->width = cols;
+  c->width = (uint8_t)cols; // range checked above
   if(bytes <= 4){
     c->gcluster = 0;
     memcpy(&c->gcluster, gcluster, bytes);
@@ -1891,7 +1891,7 @@ emit_scrolls_track(notcurses* nc, int count, fbuf* f){
 int putenv_term(const char* termname) __attribute__ ((nonnull (1)));
 
 // check environment for NOTCURSES_LOGLEVEL, and use it if defined.
-int set_loglevel_from_env(int* loglevel)
+int set_loglevel_from_env(ncloglevel_e* loglevel)
   __attribute__ ((nonnull (1)));
 
 // glibc's _nl_normalize_charset() converts to lowercase, removing everything

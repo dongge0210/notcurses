@@ -111,7 +111,7 @@ const char* ncnmetric(uintmax_t val, size_t s, uintmax_t decimal,
   }
   if(consumed && uprefix){
     if((size_t)sprintfed < s){
-      buf[sprintfed] = uprefix;
+      buf[sprintfed] = (char)uprefix;
       buf[++sprintfed] = '\0';
     }
   }

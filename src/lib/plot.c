@@ -192,7 +192,7 @@ static int redraw_pixelplot_##T(nc##X##plot* ncp){ \
           ncqprefix(plot_qprefix_double(pow(interval, (double)((y + 1) * states))), 100, buf, 0); \
         } \
       }else{ \
-        ncqprefix(plot_qprefix_double(ncp->maxy - interval * states * (dimy - y - 1)), 100, buf, 0); \
+        ncqprefix(plot_qprefix_double((double)ncp->maxy - interval * (double)states * (double)(dimy - y - 1)), 100, buf, 0); \
       } \
       if(y == dimy - 1 && strlen(ncp->plot.title)){ \
         ncplane_printf_yx(ncp->plot.ncp, dimy - y - 1, 0, "%*.*s %s", \
@@ -368,7 +368,7 @@ static int redraw_plot_##T(nc##X##plot* ncp){ \
           ncqprefix(plot_qprefix_double(pow(interval, (double)((y + 1) * states))), 100, buf, 0); \
         } \
       }else{ \
-        ncqprefix(plot_qprefix_double(ncp->maxy - interval * states * (dimy - y - 1)), 100, buf, 0); \
+        ncqprefix(plot_qprefix_double((double)ncp->maxy - interval * (double)states * (double)(dimy - y - 1)), 100, buf, 0); \
       } \
       if(y == dimy - 1 && strlen(ncp->plot.title)){ \
         ncplane_printf_yx(ncp->plot.ncp, dimy - y - 1, plot_prefix_offset(strlen(buf)), "%s %s", buf, ncp->plot.title); \
