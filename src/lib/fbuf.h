@@ -13,6 +13,7 @@ extern "C" {
 
 #include <errno.h>
 #include <assert.h>
+#include <limits.h>
 #include <string.h>
 #include <stdint.h>
 #include <unistd.h>
@@ -178,12 +179,15 @@ fbuf_putc(fbuf* f, char c){
 
 static inline int
 fbuf_putn(fbuf* f, const char* s, size_t len){
+  if(len > (size_t)INT_MAX){
+    return -1;
+  }
   if(fbuf_grow(f, len)){
     return -1;
   }
   memcpy(f->buf + f->used, s, len);
   f->used += len;
-  return len;
+  return (int)len;
 }
 
 static inline int
@@ -197,9 +201,9 @@ fbuf_putint(fbuf* f, int n){
   if(fbuf_grow(f, 20)){ // 64-bit int might require up to 20 digits
     return -1;
   }
-  uint64_t r = snprintf(f->buf + f->used, f->size - f->used, "%d", n);
-  if(r > f->size - f->used){
-    assert(r <= f->size - f->used);
+  int r = snprintf(f->buf + f->used, f->size - f->used, "%d", n);
+  if(r < 0 || (uint64_t)r > f->size - f->used){
+    assert(r >= 0 && (uint64_t)r <= f->size - f->used);
     return -1; // FIXME grow?
   }
   f->used += r;
@@ -211,9 +215,9 @@ fbuf_putuint(fbuf* f, int n){
   if(fbuf_grow(f, 20)){ // 64-bit int might require up to 20 digits
     return -1;
   }
-  uint64_t r = snprintf(f->buf + f->used, f->size - f->used, "%u", n);
-  if(r > f->size - f->used){
-    assert(r <= f->size - f->used);
+  int r = snprintf(f->buf + f->used, f->size - f->used, "%u", n);
+  if(r < 0 || (uint64_t)r > f->size - f->used){
+    assert(r >= 0 && (uint64_t)r <= f->size - f->used);
     return -1; // FIXME grow?
   }
   f->used += r;
@@ -278,7 +282,17 @@ blocking_write(int fd, const char* buf, size_t buflen){
 //fprintf(stderr, "writing %zu to %d...\n", buflen, fd);
   size_t written = 0;
   while(written < buflen){
-    ssize_t w = write(fd, buf + written, buflen - written);
+    size_t remaining = buflen - written;
+#ifdef _WIN32
+    // _write() takes an unsigned int count and returns int; keep each
+    // request within what it can report back.
+    if(remaining > (size_t)INT_MAX){
+      remaining = (size_t)INT_MAX;
+    }
+    ssize_t w = write(fd, buf + written, (unsigned int)remaining);
+#else
+    ssize_t w = write(fd, buf + written, remaining);
+#endif
     if(w < 0){
       if(errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR && errno != EBUSY){
         logerror("Error writing out data on %d (%s)", fd, nc_strerror(errno));

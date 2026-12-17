@@ -215,7 +215,7 @@ ncchannel_set_alpha(uint32_t* channel, unsigned alpha){
   if(alpha & ~NC_BG_ALPHA_MASK){
     return -1;
   }
-  *channel = (uint32_t)alpha | (*channel & (uint32_t)~NC_BG_ALPHA_MASK);
+  *channel = (uint32_t)alpha | (*channel & ~(uint32_t)NC_BG_ALPHA_MASK);
   if(alpha != NCALPHA_OPAQUE){
     *channel |= NC_BGDEFAULT_MASK;
   }
@@ -231,7 +231,7 @@ ncchannel_default_p(uint32_t channel){
 // Mark the channel as using its default color. Alpha is set opaque.
 static inline uint32_t
 ncchannel_set_default(uint32_t* channel){
-  *channel &= (uint32_t)~NC_BGDEFAULT_MASK; // turn off not-default bit
+  *channel &= ~(uint32_t)NC_BGDEFAULT_MASK; // turn off not-default bit
   ncchannel_set_alpha(channel, NCALPHA_OPAQUE);
   return *channel;
 }

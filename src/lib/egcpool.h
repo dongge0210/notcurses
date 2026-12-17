@@ -8,6 +8,7 @@
 #endif
 
 #include <wchar.h>
+#include <limits.h>
 #include <errno.h>
 #include <stdio.h>
 #include <wctype.h>
@@ -110,14 +111,14 @@ static inline int
 utf8_egc_len(const char* gcluster, int* colcount){
   size_t ret = 0;
   *colcount = 0;
-  int r;
+  size_t r;
   mbstate_t mbt;
   memset(&mbt, 0, sizeof(mbt));
   wchar_t wc, prevw = 0;
   bool injoin = false;
   do{
     r = mbrtowc(&wc, gcluster, MB_LEN_MAX, &mbt);
-    if(r < 0){
+    if(r == (size_t)-1 || r == (size_t)-2){
       // FIXME probably ought escape this somehow
       logerror("invalid UTF8: %s", gcluster);
       return -1;
@@ -142,7 +143,10 @@ utf8_egc_len(const char* gcluster, int* colcount){
         injoin = false;
         if(iswspace(wc)){ // newline or tab
           *colcount = 1;
-          return ret + 1;
+          if(ret >= (size_t)INT_MAX){
+            return -1;
+          }
+          return (int)ret + 1;
         }
         cols = 1;
         if(iswcntrl(wc)){
@@ -161,7 +165,10 @@ utf8_egc_len(const char* gcluster, int* colcount){
     }
   }while(r);
   // FIXME what if injoin is set? incomplete EGC!
-  return ret;
+  if(ret > (size_t)INT_MAX){
+    return -1;
+  }
+  return (int)ret;
 }
 
 // stash away the provided UTF8, NUL-terminated grapheme cluster. the cluster
@@ -176,7 +183,7 @@ int egcpool_stash(egcpool* pool, const char* egc, size_t ulen);
 // the usedcount.
 static inline void
 egcpool_release(egcpool* pool, int offset){
-  size_t freed = 1; // account for free(d) NUL terminator
+  int freed = 1; // account for free(d) NUL terminator
   while(pool->pool[offset]){
     pool->pool[offset] = '\0';
     ++freed;

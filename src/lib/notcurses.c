@@ -306,7 +306,12 @@ int ncplane_at_yx_cell(ncplane* n, int y, int x, nccell* c){
     return -1;
   }
   // FIXME take base cell into account where necessary!
-  return strlen(nccell_extended_gcluster(n, targ));
+  const size_t len = strlen(nccell_extended_gcluster(n, targ));
+  if(len > (size_t)INT_MAX){
+    logerror("extended grapheme cluster too long: %zu", len);
+    return -1;
+  }
+  return (int)len;
 }
 
 void ncplane_dim_yx(const ncplane* n, unsigned* rows, unsigned* cols){
@@ -558,7 +563,8 @@ static inline size_t  ncplane_sizeof_cellarray( size_t rows, size_t cols)
 static unsigned
 marginalized_dimension(unsigned dimension, int origin, unsigned margin){
   int64_t available = (int64_t)dimension - origin - margin;
-  return available > 0 ? available : 1;
+  // a positive difference is bounded by the unsigned dimension
+  return available > 0 ? (unsigned)available : 1;
 }
 
 // create a new ncplane at the specified location (relative to the true screen,
@@ -2004,7 +2010,13 @@ int ncplane_putc_yx(ncplane* n, int y, int x, const nccell* c){
     logerror("couldn't duplicate cell");
     return -1;
   }
-  int r = ncplane_put(n, y, x, egc, cols, c->stylemask, c->channels, strlen(egc));
+  const size_t len = strlen(egc);
+  if(len > (size_t)INT_MAX){
+    logerror("extended grapheme cluster too long: %zu", len);
+    free(egc);
+    return -1;
+  }
+  int r = ncplane_put(n, y, x, egc, cols, c->stylemask, c->channels, (int)len);
   free(egc);
   return r;
 }
@@ -3118,7 +3130,8 @@ get_blitter_egc_idx(const struct blitset* bset, const char* egc){
     return -1;
   }
 //fprintf(stderr, "FOUND [%s] (%lc) in [%ls] (%zu)\n", egc, wc, bset->egcs, wptr - bset->egcs);
-  return wptr - bset->egcs;
+  // wcsrchr() found wptr within bset->egcs, which is a short literal
+  return (int)(wptr - bset->egcs);
 }
 
 static bool
@@ -3303,10 +3316,14 @@ int ncplane_putwstr_stained(ncplane* n, const wchar_t* gclustarr){
 
 int notcurses_ucs32_to_utf8(const uint32_t* ucs32, unsigned ucs32count,
                             unsigned char* resultbuf, size_t buflen){
+  if(ucs32count > (unsigned)INT_MAX / 4){ // at most four bytes per codepoint
+    return -1;
+  }
   if(u32_to_u8(ucs32, ucs32count, resultbuf, &buflen) == NULL){
     return -1;
   }
-  return buflen;
+  // u32_to_u8() replaced buflen with the number of bytes written, at most 4 * ucs32count
+  return (int)buflen;
 }
 
 int ncstrwidth(const char* egcs, int* validbytes, int* validwidth){

@@ -95,7 +95,7 @@ puttext_line(ncplane* n, ncalign_e align, const char* text, size_t* bytes){
       }
       return cols;
     }
-    b += consumed;
+    b += (int)consumed; // mbrtowc() returned a byte count below MB_CUR_MAX
     int width = wcwidth(w);
     if(width < 0){
       width = 0; // FIXME

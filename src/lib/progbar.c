@@ -108,7 +108,7 @@ progbar_redraw(ncprogbar* n){
   }
   double eachcell = (1.0 / range); // how much each cell is worth
   double chunk = n->progress;
-  const int chunks = n->progress / eachcell;
+  const int chunks = (int)(n->progress / eachcell); // progress in [0, 1], so this is in [0, range]
   chunk -= eachcell * chunks;
   pos += delt * chunks;
   if(pos >= range){
@@ -127,7 +127,7 @@ progbar_redraw(ncprogbar* n){
     for(unsigned freepos = 0 ; freepos < dimy ; ++freepos){
       if(notcurses_canutf8(ncplane_notcurses(ncp))){
         nccell* c = ncplane_cell_ref_yx(ncp, freepos, pos);
-        if(pool_blit_direct(&ncp->pool, c, egc, strlen(egc), 1) <= 0){
+        if(pool_blit_direct(&ncp->pool, c, egc, (int)strlen(egc), 1) <= 0){
           return -1;
         }
         cell_set_bchannel(c, 0);
@@ -141,7 +141,7 @@ progbar_redraw(ncprogbar* n){
     for(unsigned freepos = 0 ; freepos < dimx ; ++freepos){
       if(notcurses_canutf8(ncplane_notcurses(ncp))){
         nccell* c = ncplane_cell_ref_yx(ncp, pos, freepos);
-        if(pool_blit_direct(&ncp->pool, c, egc, strlen(egc), 1) <= 0){
+        if(pool_blit_direct(&ncp->pool, c, egc, (int)strlen(egc), 1) <= 0){
           return -1;
         }
         cell_set_bchannel(c, 0);

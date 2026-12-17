@@ -400,9 +400,15 @@ endif()
 
 ############################################################################
 # libnotcurses (multimedia shared library+static library)
-file(GLOB NCSRCS CONFIGURE_DEPENDS src/media/*.c)
-if(USE_OIIO)
-  list(APPEND NCSRCS src/media/oiio.cpp)
+# compile only the selected media engine; the other engine sources would be
+# empty translation units (MSVC C4206)
+set(NCSRCS src/media/shim.c)
+if(USE_FFMPEG)
+  list(APPEND NCSRCS src/media/ffmpeg.c)
+elseif(USE_OIIO)
+  list(APPEND NCSRCS src/media/oiio-indep.c src/media/oiio.cpp)
+else()
+  list(APPEND NCSRCS src/media/none.c)
 endif()
 add_library(notcurses SHARED ${NCSRCS} ${COMPATSRC})
 if(${USE_STATIC})

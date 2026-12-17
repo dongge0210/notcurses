@@ -40,8 +40,8 @@ ncreader* ncreader_create(ncplane* n, const ncreader_options* opts){
   // do *not* bind it to the visible plane; we always want it offscreen,
   // to the upper left of the true origin
   struct ncplane_options nopts = {
-    .y = -ncplane_dim_y(n),
-    .x = -ncplane_dim_x(n),
+    .y = -(int)ncplane_dim_y(n),
+    .x = -(int)ncplane_dim_x(n),
     .rows = ncplane_dim_y(n),
     .cols = ncplane_dim_x(n),
     .name = "text",

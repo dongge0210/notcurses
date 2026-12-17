@@ -627,7 +627,8 @@ mouse_click(inputctx* ictx, unsigned release, char follow){
     if(ictx->ti->cellpxx == 0){
       logerror("pixelmouse but no pixel info");
     }
-    return pixelmouse_click(ictx, &tni, y, x);
+    pixelmouse_click(ictx, &tni, y, x);
+    return;
   }
   x -= (1 + ictx->lmargin);
   y -= (1 + ictx->tmargin);
@@ -1591,11 +1592,12 @@ xtversion_cb(inputctx* ictx){
 // greater than 7.
 static inline char
 toxdigit(const char* s){
-  char c = isalpha(*s) ? tolower(*s) - 'a' + 10 : *s - '0';
-  c *= 16;
+  // each digit is in [0, 15], so the accumulated byte fits an unsigned char
+  unsigned char c = (unsigned char)(isalpha((unsigned char)*s) ? tolower((unsigned char)*s) - 'a' + 10 : *s - '0');
+  c = (unsigned char)(c * 16);
   ++s;
-  c += isalpha(*s) ? tolower(*s) - 'a' + 10 : *s - '0';
-  return c;
+  c = (unsigned char)(c + (isalpha((unsigned char)*s) ? tolower((unsigned char)*s) - 'a' + 10 : *s - '0'));
+  return (char)c;
 }
 
 // on success, the subsequent character is returned, and |key| and |val| have
@@ -2180,7 +2182,15 @@ read_input_nblock(int fd, unsigned char* buf, size_t buflen, int *bufused,
   if(space == 0){
     return;
   }
+#ifdef _WIN32
+  // the UCRT read() takes an unsigned int count and returns int
+  if(space > (size_t)INT_MAX){
+    space = (size_t)INT_MAX;
+  }
+  ssize_t r = read(fd, buf + *bufused, (unsigned int)space);
+#else
   ssize_t r = read(fd, buf + *bufused, space);
+#endif
   if(r <= 0){
     if(r < 0 && (errno != EAGAIN && errno != EBUSY && errno == EWOULDBLOCK)){
       logwarn("couldn't read from %d (%s)", fd, nc_strerror(errno));
@@ -2196,8 +2206,8 @@ read_input_nblock(int fd, unsigned char* buf, size_t buflen, int *bufused,
     }
     return;
   }
-  *bufused += r;
-  space -= r;
+  *bufused += (int)r; // 0 < r <= space <= INT_MAX
+  space -= (size_t)r;
   loginfo("read %" PRIdPTR "B from %d (%" PRIuPTR "B left)", r, fd, space);
 }
 
@@ -2236,14 +2246,14 @@ process_escape(inputctx* ictx, const unsigned char* buf, int buflen){
     unsigned used = ictx->amata.used;
     if(candidate >= 0x80){
       ictx->amata.used = 0;
-      return -(used - 1);
+      return -(int)(used - 1); // used <= buflen, so the count fits an int
     }
     // an escape always resets the trie (unless we're in the middle of an
     // ST-terminated string), as does a NULL transition.
     if(candidate == NCKEY_ESC && !ictx->amata.instring){
       walk_escape_automaton(ictx, buf + ictx->amata.used - 1);
       if(used > 1){ // we got reset; replay as input
-        return -(used - 1);
+        return -(int)(used - 1);
       }
       // validated first byte as escape! keep going. otherwise, check trie.
       // we can safely check trie[candidate] above because we are either coming
@@ -2264,7 +2274,7 @@ process_escape(inputctx* ictx, const unsigned char* buf, int buflen){
       }else if(w < 0){
         // all inspected characters are invalid; return full negative "used"
         ictx->amata.used = 0;
-        return -used;
+        return -(int)used; // used <= buflen, so the count fits an int
       }
     }
   }
@@ -2373,7 +2383,7 @@ static int
 process_input(const unsigned char* buf, int buflen, ncinput* ni){
   assert(1 <= buflen);
   memset(ni, 0, sizeof(*ni));
-  const int cpointlen = utf8_codepoint_length(*buf);
+  const int cpointlen = (int)utf8_codepoint_length(*buf); // always in [1, 4]
   if(cpointlen <= 0){
     logwarn("invalid UTF8 initiator on input (0x%02x)", *buf);
     return -1;
@@ -2720,7 +2730,8 @@ input_thread(void* vmarshall){
     handoff_initial_responses_early(ictx);
     handoff_initial_responses_late(ictx);
   }
-  for(;;){
+  // a failure to build the automata aborts the input thread
+  while(!ictx->failed){
     read_inputs_nblock(ictx);
     // process anything we've read
     process_ibuf(ictx);
@@ -2891,7 +2902,7 @@ int notcurses_getvec(notcurses* n, const struct timespec* absdl,
 uint32_t ncdirect_get(ncdirect* n, const struct timespec* absdl, ncinput* ni){
   if(n->eof){
     logerror("already got EOF");
-    return -1;
+    return (uint32_t)-1;
   }
   uint32_t r = internal_get(n->tcache.ictx, absdl, ni);
   if(r == NCKEY_EOF){

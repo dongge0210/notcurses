@@ -33,7 +33,7 @@ restripe_lastframe(notcurses* nc, unsigned rows, unsigned cols){
       }
       // excise any egcpool entries from the right of the new plane area
       if(zorch){
-        for(unsigned x = copycols ; x < copycols + zorch ; ++x){
+        for(unsigned x = (unsigned)copycols ; x < copycols + zorch ; ++x){ // copycols <= nc->lfdimx
           pool_release(&nc->pool, &nc->lastframe[fbcellidx(y, nc->lfdimx, x)]);
         }
       }
@@ -1323,7 +1323,11 @@ notcurses_rasterize_inner(notcurses* nc, ncpile* p, fbuf* f, unsigned* asu){
     }
   }
 #undef MIN_SUMODE_SIZE
-  return nc->rstate.f.used;
+  if(nc->rstate.f.used > (uint64_t)INT_MAX){ // the byte count is reported as an int
+    logerror("rasterized output exceeds INT_MAX bytes");
+    return -1;
+  }
+  return (int)nc->rstate.f.used;
 }
 
 // rasterize the rendered frame, and blockingly write it out to the terminal.
@@ -1368,7 +1372,11 @@ raster_and_write(notcurses* nc, ncpile* p, fbuf* f){
   if(ret < 0){
     return ret;
   }
-  return nc->rstate.f.used;
+  if(nc->rstate.f.used > (uint64_t)INT_MAX){ // the byte count is reported as an int
+    logerror("rasterized output exceeds INT_MAX bytes");
+    return -1;
+  }
+  return (int)nc->rstate.f.used;
 }
 
 // if the cursor is enabled, store its location and disable it. then, once done
@@ -1552,7 +1560,11 @@ engorge_crender_vector(ncpile* p){
   if(p->dimy <= 0 || p->dimx <= 0){
     return -1;
   }
-  const size_t crenderlen = p->dimy * p->dimx; // desired size
+  const size_t crenderlen = (size_t)p->dimy * (size_t)p->dimx; // desired size
+  if(crenderlen > (size_t)INT_MAX){ // init_rvec() is indexed by int
+    logerror("render vector too large (%" PRIuPTR " cells)", crenderlen);
+    return -1;
+  }
 //fprintf(stderr, "crlen: %d y: %d x:%d\n", crenderlen, dimy, dimx);
   if(crenderlen != p->crenderlen){
     loginfo("resizing rvec (%" PRIuPTR ") for %p to %" PRIuPTR,
@@ -1564,7 +1576,7 @@ engorge_crender_vector(ncpile* p){
     p->crender = tmp;
     p->crenderlen = crenderlen;
   }
-  init_rvec(p->crender, crenderlen);
+  init_rvec(p->crender, (int)crenderlen);
   return 0;
 }
 

@@ -1,5 +1,7 @@
 #include "internal.h"
 
+#define NCTABBED_HDR_ROWS 1 // the header plane is always a single row tall
+
 typedef struct nctabbed_opsint {
   uint64_t selchan; // channel for the selected tab header
   uint64_t hdrchan; // channel for unselected tab headers
@@ -32,11 +34,11 @@ void nctabbed_redraw(nctabbed* nt){
   // update sizes for planes
   ncplane_dim_yx(nt->ncp, &rows, &cols);
   if(nt->opts.flags & NCTABBED_OPTION_BOTTOM){
-    ncplane_resize_simple(nt->hp, -1, cols);
+    ncplane_resize_simple(nt->hp, NCTABBED_HDR_ROWS, cols);
     ncplane_resize_simple(nt->p, rows - 1, cols);
     ncplane_move_yx(nt->hp, rows - 2, 0);
   }else{
-    ncplane_resize_simple(nt->hp, -1, cols);
+    ncplane_resize_simple(nt->hp, NCTABBED_HDR_ROWS, cols);
     ncplane_resize_simple(nt->p, rows - 1, cols);
   }
   // the callback draws the tab contents
@@ -189,7 +191,7 @@ nctabbed* nctabbed_create(ncplane* n, const nctabbed_options* topts){
       goto err;
     }
     nopts.y = nrows - 2;
-    nopts.rows = 1;
+    nopts.rows = NCTABBED_HDR_ROWS;
     if((nt->hp = ncplane_create(n, &nopts)) == NULL){
       logerror("Couldn't create the tab headers plane");
       ncplane_destroy(nt->p);
@@ -198,7 +200,7 @@ nctabbed* nctabbed_create(ncplane* n, const nctabbed_options* topts){
   }else{
     nopts.y = nopts.x = 0;
     nopts.cols = ncols;
-    nopts.rows = 1;
+    nopts.rows = NCTABBED_HDR_ROWS;
     if((nt->hp = ncplane_create(n, &nopts)) == NULL){
       logerror("Couldn't create the tab headers plane");
       goto err;
@@ -301,6 +303,7 @@ int nctabbed_del(nctabbed* nt, nctab* t){
 }
 
 int nctab_move(nctabbed* nt __attribute__ ((unused)), nctab* t, nctab* after, nctab* before){
+  (void)nt;
   if(after && before){
     if(after->prev != before || before->next != after){
       logerror("bad before (%p) / after (%p) spec", before, after);

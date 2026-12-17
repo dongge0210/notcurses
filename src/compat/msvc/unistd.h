@@ -3,6 +3,8 @@
 #define NOTCURSES_MSVC_UNISTD_H
 
 #include <io.h>
+#include <stdio.h>
+#include <fcntl.h>
 #include <process.h>
 #include <direct.h>
 #include <stdlib.h>
@@ -26,7 +28,10 @@ typedef intptr_t ssize_t;
 #define STDERR_FILENO 2
 #endif
 
-/* POSIX names map onto the UCRT underscore entry points. */
+/* POSIX names map onto the UCRT underscore entry points. The headers that
+   declare those entry points (and the deprecated POSIX aliases they would
+   otherwise turn into declarations of the underscore names) are included
+   above, before the aliases are defined. */
 #ifndef read
 #define read     _read
 #define write    _write
@@ -42,7 +47,6 @@ typedef intptr_t ssize_t;
 #define fileno   _fileno
 #endif
 
-#include <fcntl.h>
 #ifndef _O_NOINHERIT
 #define _O_NOINHERIT 0x0080
 #endif

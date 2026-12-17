@@ -2,7 +2,7 @@
 #include <inttypes.h>
 #include "internal.h"
 
-static const uint32_t zeroes32;
+static const uint32_t zeroes32 = 0;
 static const unsigned char zeroes[] = "\x00\x00\x00\x00";
 
 // linearly interpolate a 24-bit RGB value along each 8-bit channel
@@ -150,7 +150,7 @@ tria_blit(ncplane* nc, int linesize, const void* data, int leny, int lenx,
           nccell_set_fg_alpha(c, NCALPHA_TRANSPARENT);
           nccell_release(nc, c);
         }else if(rgba_trans_q(rgbbase_up, transcolor)){ // down has the color
-          if(pool_blit_direct(&nc->pool, c, "\u2584", strlen("\u2584"), 1) <= 0){
+          if(pool_blit_direct(&nc->pool, c, "\u2584", (int)strlen("\u2584"), 1) <= 0){
             return -1;
           }
           nccell_set_fg_rgb8(c, rgbbase_down[0], rgbbase_down[1], rgbbase_down[2]);
@@ -158,7 +158,7 @@ tria_blit(ncplane* nc, int linesize, const void* data, int leny, int lenx,
           ++total;
         }else{ // up has the color
           // upper half block
-          if(pool_blit_direct(&nc->pool, c, "\u2580", strlen("\u2580"), 1) <= 0){
+          if(pool_blit_direct(&nc->pool, c, "\u2580", (int)strlen("\u2580"), 1) <= 0){
             return -1;
           }
           nccell_set_fg_rgb8(c, rgbbase_up[0], rgbbase_up[1], rgbbase_up[2]);
@@ -177,7 +177,7 @@ tria_blit(ncplane* nc, int linesize, const void* data, int leny, int lenx,
           nccell_set_fg_rgb8(c, rgbbase_up[0], rgbbase_up[1], rgbbase_up[2]);
           nccell_set_bg_rgb8(c, rgbbase_down[0], rgbbase_down[1], rgbbase_down[2]);
           cell_set_blitquadrants(c, 1, 1, 1, 1);
-          if(pool_blit_direct(&nc->pool, c, "\u2580", strlen("\u2580"), 1) <= 0){
+          if(pool_blit_direct(&nc->pool, c, "\u2580", (int)strlen("\u2580"), 1) <= 0){
             return -1;
           }
         }
@@ -496,7 +496,7 @@ quadrant_blit(ncplane* nc, int linesize, const void* data, int leny, int lenx,
         cell_set_blitquadrants(c, 1, 1, 1, 1);
       }
       if(*egc){
-        if(pool_blit_direct(&nc->pool, c, egc, strlen(egc), 1) <= 0){
+        if(pool_blit_direct(&nc->pool, c, egc, (int)strlen(egc), 1) <= 0){
           return -1;
         }
         ++total;
@@ -567,7 +567,7 @@ hires_solver(const uint32_t rgbas[6], uint64_t* channels, unsigned blendcolors,
 //fprintf(stderr, "bits: %u %zu totaldiff: %f best: %f (%d)\n", partitions[glyph], glyph, totaldiff, mindiff, best);
     if(totaldiff < mindiff){
       mindiff = totaldiff;
-      best = glyph;
+      best = (int)glyph;
       ncchannels_set_fchannel(channels, l0);
       ncchannels_set_bchannel(channels, l1);
     }
@@ -965,7 +965,7 @@ hires_blit(ncplane* nc, int linesize, const void* data, int leny, int lenx,
       }
 //fprintf(stderr, "hires EGC: %s channels: %016lx\n", egc, c->channels);
       if(*egc){
-        if(pool_blit_direct(&nc->pool, c, egc, strlen(egc), 1) <= 0){
+        if(pool_blit_direct(&nc->pool, c, egc, (int)strlen(egc), 1) <= 0){
           return -1;
         }
         ++total;
@@ -1210,7 +1210,7 @@ braille_blit(ncplane* nc, int linesize, const void* data, int leny, int lenx,
           nccell_set_fg_rgb8(c, r / blends, g / blends, b / blends);
         }
         const char* egc = braille_egcs[egcidx];
-        if(pool_blit_direct(&nc->pool, c, egc, strlen(egc), 1) <= 0){
+        if(pool_blit_direct(&nc->pool, c, egc, (int)strlen(egc), 1) <= 0){
           return -1;
         }
       }

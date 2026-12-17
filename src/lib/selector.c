@@ -4,7 +4,7 @@
 struct ncselector_int {
   char* option;
   char* desc;
-  size_t opcolumns;   // filled in by library
+  unsigned opcolumns; // filled in by library
   size_t desccolumns; // filled in by library
 };
 
@@ -91,7 +91,7 @@ ncselector_draw(ncselector* n){
   // draw a rounded box. the body will blow part or all of the bottom away.
   int yoff = 0;
   if(n->title){
-    size_t riserwidth = n->titlecols + 4;
+    int riserwidth = (int)(n->titlecols + 4u); // titlecols is an ncstrwidth() result, so it fits an int
     int offx = ncplane_halign(n->ncp, NCALIGN_RIGHT, riserwidth);
     ncplane_cursor_move_yx(n->ncp, 0, 0);
     if(offx){
@@ -194,7 +194,9 @@ ncselector_draw(ncselector* n){
     if(printidx == n->selected){
       n->ncp->channels = (uint64_t)ncchannels_bchannel(n->opchannels) << 32u | ncchannels_fchannel(n->opchannels);
     }
-    ncplane_printf_yx(n->ncp, yoff, bodyoffset + (n->longop - n->items[printidx].opcolumns), "%s", n->items[printidx].option);
+    // longop is the maximum option width, so the difference is [0, longop] and fits an int
+    int optionoff = bodyoffset + (int)(n->longop - n->items[printidx].opcolumns);
+    ncplane_printf_yx(n->ncp, yoff, optionoff, "%s", n->items[printidx].option);
     n->ncp->channels = n->descchannels;
     if(printidx == n->selected){
       n->ncp->channels = (uint64_t)ncchannels_bchannel(n->descchannels) << 32u | ncchannels_fchannel(n->descchannels);
@@ -619,7 +621,7 @@ ncmultiselector_draw(ncmultiselector* n){
   // draw a rounded box. the body will blow part or all of the bottom away.
   unsigned yoff = 0;
   if(n->title){
-    size_t riserwidth = n->titlecols + 4;
+    int riserwidth = (int)(n->titlecols + 4u); // titlecols is an ncstrwidth() result, so it fits an int
     int offx = ncplane_halign(n->ncp, NCALIGN_RIGHT, riserwidth);
     ncplane_cursor_move_yx(n->ncp, 0, 0);
     if(offx){

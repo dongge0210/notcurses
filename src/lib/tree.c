@@ -190,7 +190,7 @@ nctree_add_internal(nctree* n, nctree_int_item* nii, const unsigned* spec,
   }
   ++nii->subcount;
   if((unsigned)(p - spec) >= n->maxdepth){
-    unsigned max = p - spec + 1;
+    unsigned max = (unsigned)(p - spec) + 1;
     unsigned* tmp = realloc(n->currentpath, sizeof(*n->currentpath) * (max + 2));
     if(tmp == NULL){
       return -1;

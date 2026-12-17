@@ -983,6 +983,28 @@ int ncdirect_stop(ncdirect* nc){
 // we've changed line, assume the prompt has scrolled up, and account for
 // that. we return to the prompt, clear any affected lines, and reprint what
 // we have.
+
+// Encode a Unicode scalar value as wchar_t units for the readline buffer.
+// POSIX has 32-bit wchar_t and needs a single unit; Windows has UTF-16
+// wchar_t, so supplementary code points become a surrogate pair. Returns the
+// number of units stored in |out|, or -1 if |id| is not a Unicode scalar value.
+static inline int
+readline_unicode_to_wchar(uint32_t id, wchar_t* out){
+  if(id > 0x10FFFFu || (id >= 0xD800u && id <= 0xDFFFu)){
+    return -1;
+  }
+#if defined(_WIN32)
+  if(id >= 0x10000u){
+    id -= 0x10000u;
+    out[0] = (wchar_t)(0xD800u + (id >> 10));
+    out[1] = (wchar_t)(0xDC00u + (id & 0x3FFu));
+    return 2;
+  }
+#endif
+  out[0] = (wchar_t)id;
+  return 1;
+}
+
 char* ncdirect_readline(ncdirect* n, const char* prompt){
   const char* u7 = get_escape(&n->tcache, ESCAPE_U7);
   if(!u7){ // we probably *can*, but it would be a pita; screw it
@@ -1059,7 +1081,12 @@ char* ncdirect_readline(ncdirect* n, const char* prompt){
     }else if(nckey_synthesized_p(ni.id)){
       continue;
     }else{
-      if(wspace - 1 < wused){
+      wchar_t wcs[2];
+      int nunits = readline_unicode_to_wchar(id, wcs);
+      if(nunits < 0){ // not a Unicode scalar value; nothing to insert
+        continue;
+      }
+      if(wspace < wused + nunits){ // room for the new units plus the NUL
         wspace += BUFSIZ;
         wchar_t* tmp = realloc(str, wspace * sizeof(*str));
         if(tmp == NULL){
@@ -1069,14 +1096,14 @@ char* ncdirect_readline(ncdirect* n, const char* prompt){
         str = tmp;
       }
       if(wpos < wused - 1){
-        memmove(str + wpos + 1, str + wpos, (wused - wpos) * sizeof(*str));
-        str[wpos] = id;
-        ++wused;
-        ++wpos;
+        memmove(str + wpos + nunits, str + wpos, (wused - wpos) * sizeof(*str));
+        memcpy(str + wpos, wcs, nunits * sizeof(*str));
+        wused += nunits;
+        wpos += nunits;
       }else{
-        str[wused - 1] = id;
-        ++wused;
-        ++wpos;
+        memcpy(str + wused - 1, wcs, nunits * sizeof(*str));
+        wused += nunits;
+        wpos += nunits;
         str[wused - 1] = L'\0';
       }
       // FIXME check modifiers
@@ -1131,7 +1158,8 @@ char* ncdirect_readline(ncdirect* n, const char* prompt){
 static inline int
 ncdirect_style_emit(ncdirect* n, unsigned stylebits, fbuf* f){
   unsigned normalized = 0;
-  int r = coerce_styles(f, &n->tcache, &n->stylemask, stylebits, &normalized);
+  // callers only pass styles validated against supported_styles (NCSTYLE_MASK bits)
+  int r = coerce_styles(f, &n->tcache, &n->stylemask, (uint16_t)stylebits, &normalized);
   // sgr0 resets colors, so set them back up if not defaults and it was used
   if(normalized){
     // emitting an sgr resets colors. if we want to be default, that's no
@@ -1595,6 +1623,7 @@ int ncdirect_stream(ncdirect* n, const char* filename, ncstreamcb streamer,
 
 ncdirectf* ncdirectf_from_file(ncdirect* n __attribute__ ((unused)),
                                const char* filename){
+  (void)n;
   return ncvisual_from_file(filename);
 }
 

@@ -15,7 +15,7 @@
 #endif
 #include "internal.h"
 
-int set_loglevel_from_env(ncloglevel_e* llptr){
+int set_loglevel_from_env(int* llptr){
   const char* ll = getenv("NOTCURSES_LOGLEVEL");
   if(ll == NULL){
     return 0;
@@ -26,7 +26,7 @@ int set_loglevel_from_env(ncloglevel_e* llptr){
     logpanic("illegal NOTCURSES_LOGLEVEL: %s", ll);
     return -1;
   }
-  *llptr = l;
+  *llptr = (int)l; // in [NCLOGLEVEL_PANIC, NCLOGLEVEL_TRACE]
   loginfo("got loglevel from environment: %ld", l);
   return 0;
 }

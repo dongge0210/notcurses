@@ -90,6 +90,7 @@ void notcurses_stats(notcurses* nc, ncstats* stats){
 }
 
 ncstats* notcurses_stats_alloc(const notcurses* nc __attribute__ ((unused))){
+  (void)nc;
   ncstats* ret = malloc(sizeof(ncstats));
   if(ret == NULL){
     return NULL;

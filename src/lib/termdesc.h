@@ -238,7 +238,7 @@ get_escape(const tinfo* tdesc, escape_e e){
 
 static inline uint16_t
 term_supported_styles(const tinfo* ti){
-  return ti->supported_styles;
+  return (uint16_t)ti->supported_styles; // only NCSTYLE_* bits (NCSTYLE_MASK) are ever set
 }
 
 // prepare |ti| from the terminfo database and other sources. set |utf8| if

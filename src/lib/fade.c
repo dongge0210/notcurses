@@ -160,11 +160,11 @@ ncplane_fadein_internal(ncplane* n, fadecb fader, ncfadectx* pp, void* curry){
     struct timespec times;
     clock_gettime(CLOCK_MONOTONIC, &times);
     curns = times.tv_sec * NANOSECS_IN_SEC + times.tv_nsec;
-    int iter = (curns - pp->startns) / pp->nanosecs_step + 1;
-    if(iter > pp->maxsteps){
+    uint64_t iter = (curns - pp->startns) / pp->nanosecs_step + 1;
+    if(iter > (uint64_t)pp->maxsteps){
       break;
     }
-    int r = ncplane_fadein_iteration(n, pp, iter, fader, curry);
+    int r = ncplane_fadein_iteration(n, pp, (int)iter, fader, curry);
     if(r){
       return r;
     }
@@ -268,11 +268,11 @@ int ncplane_fadeout(ncplane* n, const struct timespec* ts, fadecb fader, void* c
   ns_to_timespec(pp->startns, &times);
   do{
     uint64_t curns = times.tv_sec * NANOSECS_IN_SEC + times.tv_nsec;
-    int iter = (curns - pp->startns) / pp->nanosecs_step + 1;
-    if(iter > pp->maxsteps){
+    uint64_t iter = (curns - pp->startns) / pp->nanosecs_step + 1;
+    if(iter > (uint64_t)pp->maxsteps){
       break;
     }
-    int r = ncplane_fadeout_iteration(n, pp, iter, fader, curry);
+    int r = ncplane_fadeout_iteration(n, pp, (int)iter, fader, curry);
     if(r){
       ncfadectx_free(pp);
       return r;

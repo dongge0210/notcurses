@@ -38,6 +38,66 @@ typedef struct ncplot {
   bool printsample; /* print the most recent sample */
 } ncplot;
 
+// ncqprefix() takes an unsigned fixed-point value; plot domains are scaled by
+// 100 for two decimal places. saturate rather than convert out of range.
+static inline uintmax_t
+plot_qprefix_uint64(uint64_t v){
+  if(v > UINTMAX_MAX / 100){
+    return UINTMAX_MAX;
+  }
+  return (uintmax_t)(v * 100);
+}
+
+static inline uintmax_t
+plot_qprefix_double(double v){
+  if(!(v > 0)){ // negative values and NaN
+    return 0;
+  }
+  if(v >= (double)UINTMAX_MAX / 100){
+    return UINTMAX_MAX;
+  }
+  return (uintmax_t)(v * 100);
+}
+
+// narrow a computed sub-cell position to size_t, saturating to [0, limit]
+static inline size_t
+plot_index(double v, size_t limit){
+  if(!(v > 0)){ // negative values and NaN
+    return 0;
+  }
+  if(v >= (double)limit){
+    return limit;
+  }
+  return (size_t)v;
+}
+
+static inline double
+plot_double_identity(double v){
+  return v;
+}
+
+// integral plots accumulated the interval base in floating point; saturate to
+// the representable range instead of converting an out-of-range double.
+static inline uint64_t
+plot_double_to_u64(double v){
+  if(!(v > 0)){ // negative values and NaN
+    return 0;
+  }
+  if(v >= (double)UINT64_MAX){
+    return UINT64_MAX;
+  }
+  return (uint64_t)v;
+}
+
+// x offset of a right-aligned string of length 'len' within the prefix field
+static inline int
+plot_prefix_offset(size_t len){
+  if(len > (size_t)INT_MAX){
+    return INT_MIN;
+  }
+  return NCPREFIXCOLUMNS - (int)len; // NCPREFIXCOLUMNS - len cannot overflow int
+}
+
 static inline int
 create_pixelp(ncplot *p, ncplane* n){
   if(((p->pixelp = ncplane_dup(n, NULL)) == NULL)){
@@ -82,7 +142,7 @@ calculate_gradient_vector(ncplot* p, unsigned pixelp){
 }
 
 #define MAXWIDTH 2
-#define CREATE(T, X) \
+#define CREATE(T, X, Q, D) \
 typedef struct nc##X##plot { \
   T* slots; \
   T miny, maxy; \
@@ -106,13 +166,13 @@ static int redraw_pixelplot_##T(nc##X##plot* ncp){ \
   double interval; \
   if(ncp->plot.exponentiali){ \
     if(ncp->maxy > ncp->miny){ \
-      interval = pow(ncp->maxy - ncp->miny, (double)1 / (dimy * states)); \
+      interval = pow((double)(ncp->maxy - ncp->miny), (double)1 / ((double)dimy * (double)states)); \
 /* fprintf(stderr, "miny: %ju maxy: %ju dimy: %d states: %zu\n", miny, maxy, dimy, states); */ \
     }else{ \
       interval = 0; \
     } \
   }else{ \
-    interval = ncp->maxy < ncp->miny ? 0 : (ncp->maxy - ncp->miny) / ((double)dimy * states); \
+    interval = ncp->maxy < ncp->miny ? 0 : (double)(ncp->maxy - ncp->miny) / ((double)dimy * (double)states); \
   } \
   const int startx = ncp->plot.labelaxisd ? NCPREFIXCOLUMNS : 0; /* plot cols begin here */ \
   /* if we want fewer slots than there are available columns, our final column \
@@ -127,12 +187,12 @@ static int redraw_pixelplot_##T(nc##X##plot* ncp){ \
       char buf[NCPREFIXSTRLEN + 1]; \
       if(ncp->plot.exponentiali){ \
         if(y == dimy - 1){ /* we cheat on the top row to exactly match maxy */ \
-          ncqprefix(ncp->maxy * 100, 100, buf, 0); \
+          ncqprefix(Q(ncp->maxy), 100, buf, 0); \
         }else{ \
-          ncqprefix(pow(interval, (y + 1) * states) * 100, 100, buf, 0); \
+          ncqprefix(plot_qprefix_double(pow(interval, (double)((y + 1) * states))), 100, buf, 0); \
         } \
       }else{ \
-        ncqprefix((ncp->maxy - interval * states * (dimy - y - 1)) * 100, 100, buf, 0); \
+        ncqprefix(plot_qprefix_double(ncp->maxy - interval * states * (dimy - y - 1)), 100, buf, 0); \
       } \
       if(y == dimy - 1 && strlen(ncp->plot.title)){ \
         ncplane_printf_yx(ncp->plot.ncp, dimy - y - 1, 0, "%*.*s %s", \
@@ -144,7 +204,7 @@ static int redraw_pixelplot_##T(nc##X##plot* ncp){ \
     } \
   }else if(strlen(ncp->plot.title)){ \
     ncplane_set_channels(ncp->plot.ncp, ncp->plot.channels[(dimy - 1) * states]); \
-    ncplane_printf_yx(ncp->plot.ncp, 0, NCPREFIXCOLUMNS - strlen(ncp->plot.title), "%s", ncp->plot.title); \
+    ncplane_printf_yx(ncp->plot.ncp, 0, plot_prefix_offset(strlen(ncp->plot.title)), "%s", ncp->plot.title); \
   } \
   ncplane_set_styles(ncp->plot.ncp, NCSTYLE_NONE); \
   if((int)finalx < startx){ /* exit on pathologically narrow planes */ \
@@ -197,11 +257,11 @@ static int redraw_pixelplot_##T(nc##X##plot* ncp){ \
         if(intervalbase < gvals[i]){ \
           if(ncp->plot.exponentiali){ \
             /* we want the log-base-interval of gvals[i] */ \
-            double scaled = log(gvals[i] - ncp->miny) / log(interval); \
-            double sival = intervalbase ? log(intervalbase) / log(interval) : 0; \
-            egcidx = scaled - sival; \
+            double scaled = log((double)(gvals[i] - ncp->miny)) / log(interval); \
+            double sival = intervalbase ? log((double)intervalbase) / log(interval) : 0; \
+            egcidx = plot_index(scaled - sival, states); \
           }else{ \
-            egcidx = (gvals[i] - intervalbase) / interval; \
+            egcidx = plot_index((gvals[i] - intervalbase) / interval, states); \
           } \
           if(egcidx >= states){ \
             egcidx = states; \
@@ -212,7 +272,7 @@ static int redraw_pixelplot_##T(nc##X##plot* ncp){ \
         } \
 /*fprintf(stderr, "WRITING TO y/x %d/%d (%zu)\n", y, x, dimx * dimy * scale * states); */\
         for(size_t yy = 0 ; yy < egcidx ; ++yy){ \
-          int poff = x * scale + i + (((dimy - 1 - y) * states + (states - 1 - yy)) * dimx * scale); \
+          size_t poff = (size_t)x * scale + i + (((dimy - 1 - y) * states + (states - 1 - yy)) * dimx * scale); \
           uint32_t color = ncchannels_fg_rgb(ncp->plot.channels[y * states + yy]); \
           ncpixel_set_a(&color, 0xff); \
           pixels[poff] = color; \
@@ -222,9 +282,9 @@ static int redraw_pixelplot_##T(nc##X##plot* ncp){ \
         break; \
       } \
       if(ncp->plot.exponentiali){ \
-        intervalbase = ncp->miny + pow(interval, (y + 1) * states - 1); \
+        intervalbase = D((double)ncp->miny + pow(interval, (double)((size_t)(y + 1) * states - 1))); \
       }else{ \
-        intervalbase += (states * interval); \
+        intervalbase = D((double)intervalbase + (double)states * interval); \
       } \
     } \
   } \
@@ -237,7 +297,13 @@ static int redraw_pixelplot_##T(nc##X##plot* ncp){ \
     ncplane_printf_aligned(ncp->plot.ncp, 0, NCALIGN_RIGHT, "%" PRIu64, (uint64_t)ncp->slots[idx]); \
   } \
   ncplane_home(ncp->plot.ncp); \
-  struct ncvisual* ncv = ncvisual_from_rgba(pixels, dimy * states, dimx * scale * 4, dimx * scale); \
+  if((size_t)dimy * states > (size_t)INT_MAX || (size_t)dimx * scale > (size_t)INT_MAX / 4){ /* ncvisual takes ints */ \
+    logerror("plot raster too large (%ux%u)", dimy, dimx); \
+    free(pixels); \
+    free(gvals); \
+    return -1; \
+  } \
+  struct ncvisual* ncv = ncvisual_from_rgba(pixels, (int)((size_t)dimy * states), (int)((size_t)dimx * scale * 4), (int)((size_t)dimx * scale)); \
   free(pixels); \
   free(gvals); \
   if(ncv == NULL){ \
@@ -276,13 +342,13 @@ static int redraw_plot_##T(nc##X##plot* ncp){ \
   double interval; \
   if(ncp->plot.exponentiali){ \
     if(ncp->maxy > ncp->miny){ \
-      interval = pow(ncp->maxy - ncp->miny, (double)1 / (dimy * states)); \
+      interval = pow((double)(ncp->maxy - ncp->miny), (double)1 / ((double)dimy * (double)states)); \
 /* fprintf(stderr, "miny: %ju maxy: %ju dimy: %d states: %zu\n", miny, maxy, dimy, states); */ \
     }else{ \
       interval = 0; \
     } \
   }else{ \
-    interval = ncp->maxy < ncp->miny ? 0 : (ncp->maxy - ncp->miny) / ((double)dimy * states); \
+    interval = ncp->maxy < ncp->miny ? 0 : (double)(ncp->maxy - ncp->miny) / ((double)dimy * (double)states); \
   } \
   const int startx = ncp->plot.labelaxisd ? NCPREFIXCOLUMNS : 0; /* plot cols begin here */ \
   /* if we want fewer slots than there are available columns, our final column \
@@ -297,22 +363,22 @@ static int redraw_plot_##T(nc##X##plot* ncp){ \
       char buf[NCPREFIXSTRLEN + 1]; \
       if(ncp->plot.exponentiali){ \
         if(y == dimy - 1){ /* we cheat on the top row to exactly match maxy */ \
-          ncqprefix(ncp->maxy * 100, 100, buf, 0); \
+          ncqprefix(Q(ncp->maxy), 100, buf, 0); \
         }else{ \
-          ncqprefix(pow(interval, (y + 1) * states) * 100, 100, buf, 0); \
+          ncqprefix(plot_qprefix_double(pow(interval, (double)((y + 1) * states))), 100, buf, 0); \
         } \
       }else{ \
-        ncqprefix((ncp->maxy - interval * states * (dimy - y - 1)) * 100, 100, buf, 0); \
+        ncqprefix(plot_qprefix_double(ncp->maxy - interval * states * (dimy - y - 1)), 100, buf, 0); \
       } \
       if(y == dimy - 1 && strlen(ncp->plot.title)){ \
-        ncplane_printf_yx(ncp->plot.ncp, dimy - y - 1, NCPREFIXCOLUMNS - strlen(buf), "%s %s", buf, ncp->plot.title); \
+        ncplane_printf_yx(ncp->plot.ncp, dimy - y - 1, plot_prefix_offset(strlen(buf)), "%s %s", buf, ncp->plot.title); \
       }else{ \
-        ncplane_printf_yx(ncp->plot.ncp, dimy - y - 1, NCPREFIXCOLUMNS - strlen(buf), "%s", buf); \
+        ncplane_printf_yx(ncp->plot.ncp, dimy - y - 1, plot_prefix_offset(strlen(buf)), "%s", buf); \
       } \
     } \
   }else if(strlen(ncp->plot.title)){ \
     ncplane_set_channels(ncp->plot.ncp, ncp->plot.channels[dimy - 1]); \
-    ncplane_printf_yx(ncp->plot.ncp, 0, NCPREFIXCOLUMNS - strlen(ncp->plot.title), "%s", ncp->plot.title); \
+    ncplane_printf_yx(ncp->plot.ncp, 0, plot_prefix_offset(strlen(ncp->plot.title)), "%s", ncp->plot.title); \
   } \
   ncplane_set_styles(ncp->plot.ncp, NCSTYLE_NONE); \
   if((int)finalx < startx){ /* exit on pathologically narrow planes */ \
@@ -357,11 +423,11 @@ static int redraw_plot_##T(nc##X##plot* ncp){ \
         if(intervalbase < gvals[i]){ \
           if(ncp->plot.exponentiali){ \
             /* we want the log-base-interval of gvals[i] */ \
-            double scaled = log(gvals[i] - ncp->miny) / log(interval); \
-            double sival = intervalbase ? log(intervalbase) / log(interval) : 0; \
-            egcidx = scaled - sival; \
+            double scaled = log((double)(gvals[i] - ncp->miny)) / log(interval); \
+            double sival = intervalbase ? log((double)intervalbase) / log(interval) : 0; \
+            egcidx = plot_index(scaled - sival, states); \
           }else{ \
-            egcidx = (gvals[i] - intervalbase) / interval; \
+            egcidx = plot_index((gvals[i] - intervalbase) / interval, states); \
           } \
           if(egcidx >= states){ \
             egcidx = states - 1; \
@@ -396,8 +462,8 @@ static int redraw_plot_##T(nc##X##plot* ncp){ \
             return -1; \
           } \
         }else{ \
-          const uint64_t swapbg = ncchannels_bchannel(chan); \
-          const uint64_t swapfg = ncchannels_fchannel(chan); \
+          const uint32_t swapbg = ncchannels_bchannel(chan); /* both extractors return a 32-bit channel */ \
+          const uint32_t swapfg = ncchannels_fchannel(chan); \
           ncchannels_set_bchannel(&chan, swapfg); \
           ncchannels_set_fchannel(&chan, swapbg); \
           ncplane_set_channels(ncp->plot.ncp, chan); \
@@ -413,9 +479,9 @@ static int redraw_plot_##T(nc##X##plot* ncp){ \
         break; \
       } \
       if(ncp->plot.exponentiali){ \
-        intervalbase = ncp->miny + pow(interval, (y + 1) * states - 1); \
+        intervalbase = D((double)ncp->miny + pow(interval, (double)((size_t)(y + 1) * states - 1))); \
       }else{ \
-        intervalbase += (states * interval); \
+        intervalbase = D((double)intervalbase + (double)states * interval); \
       } \
     } \
   } \
@@ -496,6 +562,10 @@ create_##T(nc##X##plot* ncpp, ncplane* n, const ncplot_options* opts, \
       } \
     } \
   } \
+  if(ncpp->plot.slotcount > (unsigned)INT_MAX){ /* slotstart is maintained as an int */ \
+    logerror("plot slot count %u exceeds INT_MAX", ncpp->plot.slotcount); \
+    return NULL; \
+  } \
   size_t slotsize = sizeof(*ncpp->slots) * ncpp->plot.slotcount; \
   ncpp->slots = malloc(slotsize); \
   if(ncpp->slots == NULL){ \
@@ -548,14 +618,14 @@ int window_slide_##T(nc##X##plot* ncp, int64_t x){ \
   /* we're throwing away only xdiff slots, which is less than slotcount. \
      first, we'll try to clear to the right...number to reset on the right of \
      the circular buffer. min of (available at current or to right, xdiff) */ \
-  int slotsreset = ncp->plot.slotcount - ncp->plot.slotstart - 1; \
+  int slotsreset = (int)(ncp->plot.slotcount - ncp->plot.slotstart - 1); \
   if(slotsreset > xdiff){ \
-    slotsreset = xdiff; \
+    slotsreset = (int)xdiff; /* xdiff < slotcount, which is checked to fit an int in create */ \
   } \
   if(slotsreset){ \
     memset(ncp->slots + ncp->plot.slotstart + 1, 0, slotsreset * sizeof(*ncp->slots)); \
   } \
-  ncp->plot.slotstart = (ncp->plot.slotstart + xdiff) % ncp->plot.slotcount; \
+  ncp->plot.slotstart = (int)((ncp->plot.slotstart + xdiff) % ncp->plot.slotcount); /* result is in [0, slotcount) */ \
   xdiff -= slotsreset; \
   if(xdiff){ /* throw away some at the beginning */ \
     memset(ncp->slots, 0, xdiff * sizeof(*ncp->slots)); \
@@ -596,8 +666,8 @@ int sample_##T(const nc##X##plot* ncp, int64_t x, T* y){ \
   return 0; \
 }
 
-CREATE(uint64_t, u)
-CREATE(double, d)
+CREATE(uint64_t, u, plot_qprefix_uint64, plot_double_to_u64)
+CREATE(double, d, plot_qprefix_double, plot_double_identity)
 
 static void
 ncplot_destroy(ncplot* n){

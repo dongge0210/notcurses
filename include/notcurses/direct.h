@@ -369,12 +369,14 @@ ncdirect_canfade(const struct ncdirect* n){
 // Can we load images? This requires being built against FFmpeg/OIIO.
 static inline bool
 ncdirect_canopen_images(const struct ncdirect* n __attribute__ ((unused))){
+  (void)n;
   return notcurses_canopen_images(NULL);
 }
 
 // Can we load videos? This requires being built against FFmpeg.
 static inline bool
 ncdirect_canopen_videos(const struct ncdirect* n __attribute__ ((unused))){
+  (void)n;
   return notcurses_canopen_videos(NULL);
 }
 

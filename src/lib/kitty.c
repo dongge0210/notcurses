@@ -50,22 +50,22 @@
 // get the first alpha from the triplet
 static inline uint8_t
 triplet_alpha1(const char* triplet){
-  uint8_t c1 = b64idx(triplet[0x4]);
-  uint8_t c2 = b64idx(triplet[0x5]);
+  uint8_t c1 = (uint8_t)b64idx(triplet[0x4]); // 0..63
+  uint8_t c2 = (uint8_t)b64idx(triplet[0x5]);
   return (c1 << 2u) | ((c2 & 0x30) >> 4);
 }
 
 static inline uint8_t
 triplet_alpha2(const char* triplet){
-  uint8_t c1 = b64idx(triplet[0x9]);
-  uint8_t c2 = b64idx(triplet[0xA]);
+  uint8_t c1 = (uint8_t)b64idx(triplet[0x9]); // 0..63
+  uint8_t c2 = (uint8_t)b64idx(triplet[0xA]);
   return ((c1 & 0xf) << 4u) | ((c2 & 0x3c) >> 2);
 }
 
 static inline uint8_t
 triplet_alpha3(const char* triplet){
-  uint8_t c1 = b64idx(triplet[0xE]);
-  uint8_t c2 = b64idx(triplet[0xF]);
+  uint8_t c1 = (uint8_t)b64idx(triplet[0xE]); // 0..63
+  uint8_t c2 = (uint8_t)b64idx(triplet[0xF]);
   return ((c1 & 0x3) << 6u) | c2;
 }
 
@@ -566,7 +566,7 @@ encode_and_chunkify(fbuf* f, const unsigned char* buf, size_t blen, unsigned com
     return -1;
   }
   bool first = true;
-  unsigned long i = 0;
+  size_t i = 0;
   char b64d[4];
   while(blen - i > 4096 * 3 / 4){
     if(!first){
@@ -574,7 +574,7 @@ encode_and_chunkify(fbuf* f, const unsigned char* buf, size_t blen, unsigned com
         return -1;
       }
     }
-    unsigned long max = i + 4096 * 3 / 4;
+    size_t max = i + 4096 * 3 / 4;
     while(i < max){
       base64x3(buf + i, b64d);
       if(fbuf_putn(f, b64d, 4) < 0){
@@ -862,7 +862,7 @@ write_kitty_data(fbuf* f, int linesize, int leny, int lenx, int cols,
             // out, to present a glyph "atop" it). we will continue to mark it
             // transparent, but we need to update the auxiliary vector.
             const int vyx = (y % cdimy) * cdimx + (x % cdimx);
-            ((uint8_t*)tam[tyx].auxvector)[vyx] =  ncpixel_a(source[e]);
+            ((uint8_t*)tam[tyx].auxvector)[vyx] = (uint8_t)ncpixel_a(source[e]); // 8-bit alpha
             wipe[e] = 1;
           }else if(level == NCPIXEL_KITTY_SELFREF){
             selfref_annihilated = true;
@@ -1182,9 +1182,12 @@ int kitty_draw(const tinfo* ti, const ncpile* p, sprixel* s, fbuf* f,
     s->animating = false;
     animated = true;
   }
-  int ret = s->glyph.used;
+  int ret = -1; // the byte count is reported as an int; a glyph is far smaller
+  if(s->glyph.used <= (uint64_t)INT_MAX){
+    ret = (int)s->glyph.used;
+  }
   logdebug("dumping %" PRIu64 "b for %u at %d %d", s->glyph.used, s->id, yoff, xoff);
-  if(ret){
+  if(ret > 0){
     if(fbuf_putn(f, s->glyph.buf, s->glyph.used) < 0){
       ret = -1;
     }

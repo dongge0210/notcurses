@@ -596,8 +596,8 @@ rgb_greyscale(int r, int g, int b){
     return -1;
   }
   // Use Rec. 601 scaling plus linear approximation of gamma decompression
-  float fg = (0.299 * (r / 255.0) + 0.587 * (g / 255.0) + 0.114 * (b / 255.0));
-  return fg * 255;
+  float fg = (float)(0.299 * (r / 255.0) + 0.587 * (g / 255.0) + 0.114 * (b / 255.0));
+  return (int)(fg * 255);
 }
 
 static inline const char*
@@ -1457,7 +1457,7 @@ is_control_egc(const unsigned char* egc, int bytes){
 static inline int
 pool_blit_direct(egcpool* pool, nccell* c, const char* gcluster, int bytes, int cols){
   pool_release(pool, c);
-  if(bytes < 0 || cols < 0){
+  if(bytes < 0 || cols < 0 || cols > UINT8_MAX){
     return -1;
   }
   // we allow newlines and tabs to be blitted into the pool, as they're picked
@@ -1755,14 +1755,14 @@ resize_bitmap(const uint32_t* bmap, int srows, int scols, size_t sstride,
   for(int y = 0 ; y < srows ; ++y){
     float ytarg = (y + 1) * yrat;
     if(ytarg > drows){
-      ytarg = drows;
+      ytarg = (float)drows;
     }
     while(ytarg > dy){
       int dx = 0;
       for(int x = 0 ; x < scols ; ++x){
         float xtarg = (x + 1) * xrat;
         if(xtarg > dcols){
-          xtarg = dcols;
+          xtarg = (float)dcols;
         }
         while(xtarg > dx){
           ret[dy * dstride / sizeof(*ret) + dx] = bmap[y * sstride / sizeof(*ret) + x];
@@ -1891,7 +1891,7 @@ emit_scrolls_track(notcurses* nc, int count, fbuf* f){
 int putenv_term(const char* termname) __attribute__ ((nonnull (1)));
 
 // check environment for NOTCURSES_LOGLEVEL, and use it if defined.
-int set_loglevel_from_env(ncloglevel_e* loglevel)
+int set_loglevel_from_env(int* loglevel)
   __attribute__ ((nonnull (1)));
 
 // glibc's _nl_normalize_charset() converts to lowercase, removing everything

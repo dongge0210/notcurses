@@ -47,8 +47,18 @@ scale_visual(const ncvisual* ncv, unsigned* disprows, unsigned* dispcols){
   if(xratio * ncv->pixy > *disprows){
     xratio = (float)(*disprows) / ncv->pixy;
   }
-  *disprows = xratio * (ncv->pixy);
-  *dispcols = xratio * (ncv->pixx);
+  // xratio is chosen so the scaled dimensions stay within the requested
+  // box; clamp the float products so rounding cannot exceed it either.
+  float rows = xratio * (ncv->pixy);
+  float cols = xratio * (ncv->pixx);
+  if(rows > *disprows){
+    rows = (float)*disprows;
+  }
+  if(cols > *dispcols){
+    cols = (float)*dispcols;
+  }
+  *disprows = (unsigned)rows;
+  *dispcols = (unsigned)cols;
 }
 
 #ifdef __cplusplus

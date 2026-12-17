@@ -44,7 +44,7 @@ esctrie_from_idx(const automaton* a, unsigned idx){
 // return 1-biased index of node in pool
 static inline unsigned
 esctrie_idx(const automaton* a, const esctrie* e){
-  return e - a->nodepool + 1;
+  return (unsigned)(e - a->nodepool + 1); // |e| indexes a->nodepool, so this is in [1, poolsize]
 }
 
 uint32_t esctrie_id(const esctrie* e){
@@ -362,7 +362,7 @@ add_phi_and_eta_recurse(automaton* a, esctrie* e, const char* prefix,
 
 // |prefix| does *not* lead with an escape, and does not include the numeric.
 static void
-add_phi_and_eta(automaton* a, const char* prefix, size_t pfxlen,
+add_phi_and_eta(automaton* a, const char* prefix, int pfxlen,
                 esctrie* phi, unsigned follow, esctrie* eta){
   esctrie* esc = esctrie_from_idx(a, a->escapes);
   if(esc == NULL){
@@ -436,7 +436,12 @@ insert_path(automaton* a, const char* seq){
           return NULL;
         }
         c = *seq++;
-        eptr = link_numeric(a, seqstart, seq - 3 - seqstart, eptr, c);
+        ptrdiff_t pfxlen = seq - 3 - seqstart; // everything before the "\N"
+        if(pfxlen < 0 || pfxlen > INT_MAX){
+          logerror("illegal numeric prefix length");
+          return NULL;
+        }
+        eptr = link_numeric(a, seqstart, (int)pfxlen, eptr, c);
         if(eptr == NULL){
           return NULL;
         }

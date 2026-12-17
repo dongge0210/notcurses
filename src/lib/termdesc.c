@@ -37,7 +37,7 @@ int grow_esc_table(tinfo* ti, const char* tstr, escape_e esc,
   }
   // we now are guaranteed sufficient space to copy tstr
   memcpy(ti->esctable + *tused, tstr, slen);
-  ti->escindices[esc] = *tused + 1; // one-bias
+  ti->escindices[esc] = (uint16_t)(*tused + 1); // one-bias; *tused < 65535 checked above
   *tused += slen;
   return 0;
 }
@@ -508,7 +508,7 @@ send_initial_directives(queried_terminals_e qterm, int fd){
   if(blocking_write(fd, DIRECTIVES, strlen(DIRECTIVES))){
     return -1;
   }
-  total += strlen(DIRECTIVES);
+  total += (int)strlen(DIRECTIVES); // a string literal, far below INT_MAX
   return total;
 }
 

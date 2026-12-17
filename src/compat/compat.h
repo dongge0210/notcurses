@@ -267,6 +267,37 @@ nc_wcsrtombs(char* dst, const wchar_t** src, size_t len, mbstate_t* ps){
 }
 #endif
 
+// Encode a Unicode scalar value held in a uint32_t (as in ncinput.id) as
+// multibyte, with the same query convention as nc_wcrtomb(). MSVC has 16-bit
+// wchar_t, so supplementary code points are transcoded straight from their
+// scalar value; elsewhere wchar_t holds any scalar value and the libc
+// converter applies.
+static inline size_t
+nc_ucrtomb(char* s, uint32_t uc, mbstate_t* ps){
+#if defined(_MSC_VER) && !defined(__clang__)
+  (void)ps;
+  if(uc > 0x10FFFFu || (uc >= 0xD800u && uc <= 0xDFFFu)){
+    return (size_t)-1; // not a Unicode scalar value
+  }
+  if(uc < 0x10000u){
+    return nc_msvc_wchar_to_utf8((wchar_t)uc, s);
+  }
+  if(s == NULL){
+    return 4;
+  }
+  s[0] = (char)(0xF0u | (uc >> 18));
+  s[1] = (char)(0x80u | ((uc >> 12) & 0x3Fu));
+  s[2] = (char)(0x80u | ((uc >> 6) & 0x3Fu));
+  s[3] = (char)(0x80u | (uc & 0x3Fu));
+  return 4;
+#else
+  if(uc > (uint32_t)WCHAR_MAX){
+    return (size_t)-1;
+  }
+  return wcrtomb(s, (wchar_t)uc, ps);
+#endif
+}
+
 // MSVC deprecates sscanf() in favor of sscanf_s() (C4996). for integer
 // conversions (as used here) sscanf_s takes no additional size arguments, and
 // returns the same value as sscanf().

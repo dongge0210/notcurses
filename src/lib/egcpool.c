@@ -26,7 +26,10 @@ stash(egcpool* pool, const char* egc, int curpos, int len){
 
 __attribute__ ((nonnull (1, 2))) int
 egcpool_stash(egcpool* pool, const char* egc, size_t ulen){
-  int len = ulen + 1; // count the NUL terminator
+  if(ulen >= (size_t)INT_MAX){
+    return -1;
+  }
+  int len = (int)ulen + 1; // count the NUL terminator
   if(len <= 2){ // should never be empty, nor a single byte + NUL
     return -1;
   }

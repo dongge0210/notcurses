@@ -40,8 +40,8 @@ typedef struct qnode {
   // if qlink is non-zero, it is a one-biased index to an onode.
   // FIXME combine these once more, but for now to keep it easy, we have two.
   // qlink links back into the octree.
-  uint16_t qlink;
-  uint16_t cidx;
+  unsigned qlink;
+  unsigned cidx;
 } qnode;
 
 // an octree-style node, used for fractured first-order nodes. the first
@@ -226,7 +226,7 @@ void sixelmap_free(sixelmap *s){
 // convert rgb [0..255] to sixel [0..99]
 static inline unsigned
 ss(unsigned c){
-  unsigned r = round(c * 100.0 / 255); // use real [0..100] scaling
+  unsigned r = (unsigned)round(c * 100.0 / 255); // use real [0..100] scaling; c < 2^32 keeps the result well inside unsigned
   return r > 99 ? 99: r;
 }
 
@@ -324,9 +324,9 @@ insert_color(qstate* qs, uint32_t pixel){
   assert(skey < 8);
   qnode* q = &qs->qnodes[key];
   if(q->q.pop == 0 && q->qlink == 0){ // previously-unused node
-    q->q.comps[0] = r;
-    q->q.comps[1] = g;
-    q->q.comps[2] = b;
+    q->q.comps[0] = (unsigned char)r; // ncpixel_r/g/b return 8-bit samples
+    q->q.comps[1] = (unsigned char)g;
+    q->q.comps[2] = (unsigned char)b;
     q->q.pop = 1;
     ++qs->smap->colors;
     return 0;
@@ -384,9 +384,9 @@ insert_color(qstate* qs, uint32_t pixel){
   o->q[skey] = &qs->qnodes[QNODECOUNT + qs->dynnodes_total - qs->dynnodes_free];
   --qs->dynnodes_free;
   o->q[skey]->q.pop = 1;
-  o->q[skey]->q.comps[0] = r;
-  o->q[skey]->q.comps[1] = g;
-  o->q[skey]->q.comps[2] = b;
+  o->q[skey]->q.comps[0] = (unsigned char)r; // ncpixel_r/g/b return 8-bit samples
+  o->q[skey]->q.comps[1] = (unsigned char)g;
+  o->q[skey]->q.comps[2] = (unsigned char)b;
   o->q[skey]->qlink = 0;
   o->q[skey]->cidx = 0;
   ++qs->smap->colors;
@@ -423,7 +423,7 @@ find_color(const qstate* qs, uint32_t pixel){
 // obviously, the sixel must already exist.
 static inline void
 change_p2(char* sixel, sixel_p2_e value){
-  sixel[4] = value + '0';
+  sixel[4] = (char)(value + '0'); // SIXEL_P2_ALLOPAQUE/TRANS are 0/1
 }
 
 static inline void
@@ -438,10 +438,10 @@ write_rle(char* vec, int* voff, int rle, int rep){
     memcpy(vec + *voff, rlebuf, rlebytes + 1);
     *voff += rlebytes;
   }else if(rle == 2){
-    vec[(*voff)++] = rep;
+    vec[(*voff)++] = (char)rep; // a sixel representation byte ('?'..'~')
   }
   if(rle){
-    vec[(*voff)++] = rep;
+    vec[(*voff)++] = (char)rep;
   }
   vec[*voff] = '\0';
 }
@@ -594,12 +594,12 @@ wipe_color(sixelband* b, int color, int y, int endy, int startx, int endx,
           // FIXME this might equal the prev/next rep, and we ought combine
 //fprintf(stderr, "************************* %d %d %d\n", endx - x, x, rle);
           write_rle(newvec, &voff, endx - x, masked);
-          write_auxvec(auxvec, color, endy, y, x, endx - x, rep, masked, cellpxy, cellpxx);
+          write_auxvec(auxvec, (uint16_t)color, endy, y, x, endx - x, rep, masked, cellpxy, cellpxx); // palette index < TRANS_PALETTE_ENTRY
           rle -= endx - x;
           x = endx;
         }else{
           write_rle(newvec, &voff, rle, masked);
-          write_auxvec(auxvec, color, endy, y, x, rle, rep, masked, cellpxy, cellpxx);
+          write_auxvec(auxvec, (uint16_t)color, endy, y, x, rle, rep, masked, cellpxy, cellpxx); // palette index < TRANS_PALETTE_ENTRY
           x += rle;
           rle = 0;
         }
@@ -804,7 +804,7 @@ get_active_set(qstate* qs, uint32_t colors){
         if(o->q[s]){
           memcpy(&act[targidx], o->q[s], sizeof(*act));
 //fprintf(stderr, "O-LINKING %u to %ld[%u]\n", targidx, o->q[s] - qs->qnodes, s);
-          act[targidx].qlink = o->q[s] - qs->qnodes;
+          act[targidx].qlink = (unsigned)(o->q[s] - qs->qnodes); // index into qs->qnodes
           ++targidx;
         }
       }
@@ -940,9 +940,9 @@ load_color_table(const qstate* qs){
   for(int z = 0 ; z < total && loaded < qs->smap->colors ; ++z){
     const qnode* q = &qs->qnodes[z];
     if(chosen_p(q)){
-      qs->table[RGBSIZE * qidx(q) + 0] = ss(q->q.comps[0]);
-      qs->table[RGBSIZE * qidx(q) + 1] = ss(q->q.comps[1]);
-      qs->table[RGBSIZE * qidx(q) + 2] = ss(q->q.comps[2]);
+      qs->table[RGBSIZE * qidx(q) + 0] = (unsigned char)ss(q->q.comps[0]); // ss() returns [0..99]
+      qs->table[RGBSIZE * qidx(q) + 1] = (unsigned char)ss(q->q.comps[1]);
+      qs->table[RGBSIZE * qidx(q) + 2] = (unsigned char)ss(q->q.comps[2]);
       ++loaded;
     }
   }
@@ -1517,11 +1517,14 @@ int sixel_draw(const tinfo* ti, const ncpile* p, sprixel* s, fbuf* f,
       }
     }
   }
+  if(s->glyph.used > (uint64_t)INT_MAX){ // the byte count is reported as an int
+    return -1;
+  }
   if(fbuf_putn(f, s->glyph.buf, s->glyph.used) < 0){
     return -1;
   }
   s->invalidated = SPRIXEL_QUIESCENT;
-  return s->glyph.used;
+  return (int)s->glyph.used;
 }
 
 // a quantization worker.

@@ -663,8 +663,12 @@ rotate_point(int* y, int* x, double stheta, double ctheta, int centy, int centx)
   const int convx = *x - centx;
   const int convy = *y - centy;
 //fprintf(stderr, "%d, %d -> conv %d, %d\n", *y, *x, convy, convx);
-  *x = round(convx * ctheta - convy * stheta);
-  *y = round(convx * stheta + convy * ctheta);
+  const double rx = round(convx * ctheta - convy * stheta);
+  const double ry = round(convx * stheta + convy * ctheta);
+  // saturate rather than wrap or invoke UB on coordinates outside of int; the
+  // callers only ever use these as indices into a bounded bounding box
+  *x = rx >= (double)INT_MAX ? INT_MAX : rx <= (double)INT_MIN ? INT_MIN : (int)rx;
+  *y = ry >= (double)INT_MAX ? INT_MAX : ry <= (double)INT_MIN ? INT_MIN : (int)ry;
 }
 
 // rotate the specified bounding box by the specified sine and cosine of some
@@ -779,18 +783,26 @@ int ncvisual_rotate(ncvisual* ncv, double rads){
   return 0;
 }
 
-static inline size_t
+// ncvisual::rowstride is an unsigned, so a padded stride which cannot be
+// represented there is reported as 0 (a valid image always has a nonzero stride).
+static inline unsigned
 pad_for_image(size_t stride, int cols){
-  if(visual_implementation->rowalign == 0){
-    return 4 * cols;
-  }else if(stride < cols * 4u){
-    return (4 * cols + visual_implementation->rowalign) /
-            visual_implementation->rowalign * visual_implementation->rowalign;
-  }else if(stride % visual_implementation->rowalign == 0){
-    return stride;
+  const size_t rowa = (size_t)visual_implementation->rowalign;
+  size_t padded;
+  if(rowa == 0){
+    padded = (size_t)cols * 4;
+  }else if(stride < (size_t)cols * 4){
+    padded = ((size_t)cols * 4 + rowa) / rowa * rowa;
+  }else if(stride % rowa == 0){
+    padded = stride;
+  }else{
+    padded = (stride + rowa) / rowa * rowa;
   }
-  return (stride + visual_implementation->rowalign) /
-          visual_implementation->rowalign * visual_implementation->rowalign;
+  if(padded > UINT_MAX){
+    logerror("padded rowstride %llu exceeds unsigned", (unsigned long long)padded);
+    return 0;
+  }
+  return (unsigned)padded;
 }
 
 ncvisual* ncvisual_from_rgba(const void* rgba, int rows, int rowstride, int cols){
@@ -806,6 +818,10 @@ ncvisual* ncvisual_from_rgba(const void* rgba, int rows, int rowstride, int cols
   if(ncv){
     // ffmpeg needs inputs with rows aligned on 192-byte boundaries
     ncv->rowstride = pad_for_image(rowstride, cols);
+    if(ncv->rowstride == 0){
+      ncvisual_destroy(ncv);
+      return NULL;
+    }
     ncv->pixx = cols;
     ncv->pixy = rows;
     uint32_t* data = malloc(ncv->rowstride * ncv->pixy);
@@ -846,7 +862,11 @@ ncvisual* ncvisual_from_rgb_packed(const void* rgba, int rows, int rowstride,
   }
   ncvisual* ncv = ncvisual_create();
   if(ncv){
-    ncv->rowstride = pad_for_image(cols * 4, cols);
+    ncv->rowstride = pad_for_image((size_t)cols * 4, cols);
+    if(ncv->rowstride == 0){
+      ncvisual_destroy(ncv);
+      return NULL;
+    }
     ncv->pixx = cols;
     ncv->pixy = rows;
     uint32_t* data = malloc(ncv->rowstride * ncv->pixy);
@@ -888,7 +908,11 @@ ncvisual* ncvisual_from_rgb_loose(const void* rgba, int rows, int rowstride,
   }
   ncvisual* ncv = ncvisual_create();
   if(ncv){
-    ncv->rowstride = pad_for_image(cols * 4, cols);
+    ncv->rowstride = pad_for_image((size_t)cols * 4, cols);
+    if(ncv->rowstride == 0){
+      ncvisual_destroy(ncv);
+      return NULL;
+    }
     ncv->pixx = cols;
     ncv->pixy = rows;
     uint32_t* data = malloc(ncv->rowstride * ncv->pixy);
@@ -921,6 +945,10 @@ ncvisual* ncvisual_from_bgra(const void* bgra, int rows, int rowstride, int cols
   ncvisual* ncv = ncvisual_create();
   if(ncv){
     ncv->rowstride = pad_for_image(rowstride, cols);
+    if(ncv->rowstride == 0){
+      ncvisual_destroy(ncv);
+      return NULL;
+    }
     ncv->pixx = cols;
     ncv->pixy = rows;
     uint32_t* data = malloc(ncv->rowstride * ncv->pixy);
@@ -965,6 +993,10 @@ ncvisual* ncvisual_from_palidx(const void* pdata, int rows, int rowstride,
   ncvisual* ncv = ncvisual_create();
   if(ncv){
     ncv->rowstride = pad_for_image(rowstride, cols);
+    if(ncv->rowstride == 0){
+      ncvisual_destroy(ncv);
+      return NULL;
+    }
     ncv->pixx = cols;
     ncv->pixy = rows;
     uint32_t* data = malloc(ncv->rowstride * ncv->pixy);
@@ -1013,7 +1045,10 @@ int ncvisual_resize(ncvisual* n, int rows, int cols){
 }
 
 int ncvisual_resize_noninterpolative(ncvisual* n, int rows, int cols){
-  size_t dstride = pad_for_image(cols * 4, cols);
+  unsigned dstride = pad_for_image((size_t)cols * 4, cols);
+  if(dstride == 0){
+    return -1;
+  }
   uint32_t* r = resize_bitmap(n->data, n->pixy, n->pixx, n->rowstride,
                               rows, cols, dstride);
   if(r == NULL){
@@ -1378,6 +1413,7 @@ int ncvisual_polyfill_yx(ncvisual* n, unsigned y, unsigned x, uint32_t rgba){
 }
 
 bool notcurses_canopen_images(const notcurses* nc __attribute__ ((unused))){
+  (void)nc;
   if(!visual_implementation->canopen_images){
     return false;
   }
@@ -1385,6 +1421,7 @@ bool notcurses_canopen_images(const notcurses* nc __attribute__ ((unused))){
 }
 
 bool notcurses_canopen_videos(const notcurses* nc __attribute__ ((unused))){
+  (void)nc;
   if(!visual_implementation->canopen_videos){
     return false;
   }

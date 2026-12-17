@@ -51,8 +51,14 @@ mbstr_find_codepoint(const char* s, uint32_t cp, int* col){
     if(r == 0){
       break;
     }
-    if(towlower(cp) == towlower(w)){
-      return bytes;
+    if(cp > (uint32_t)WCHAR_MAX){ // cannot equal any single wchar_t
+      return -1;
+    }
+    if(towlower((wint_t)cp) == towlower(w)){
+      if(bytes > (size_t)INT_MAX){
+        return -1;
+      }
+      return (int)bytes;
     }
     *col += wcwidth(w);
     bytes += r;
@@ -100,7 +106,7 @@ dup_menu_item(ncmenu_int_item* dst, const struct ncmenu_item* src){
   }
   mbstate_t ps;
   memset(&ps, 0, sizeof(ps));
-  size_t shortsize = nc_wcrtomb(NULL, src->shortcut.id, &ps);
+  size_t shortsize = nc_ucrtomb(NULL, src->shortcut.id, &ps);
   if(shortsize == (size_t)-1){
     free(dst->desc);
     return -1;
@@ -115,7 +121,7 @@ dup_menu_item(ncmenu_int_item* dst, const struct ncmenu_item* src){
     return -1;
   }
   memset(&ps, 0, sizeof(ps));
-  size_t mbbytes = nc_wcrtomb(sdup + n, src->shortcut.id, &ps);
+  size_t mbbytes = nc_ucrtomb(sdup + n, src->shortcut.id, &ps);
   if(mbbytes == (size_t)-1){ // shouldn't happen
     free(sdup);
     free(dst->desc);
