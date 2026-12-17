@@ -255,7 +255,10 @@ if(MSVC)
     set_package_properties(ZLIB PROPERTIES TYPE REQUIRED)
   else()
     # Compression is optional for the core TUI: kitty graphics fall back to
-    # uncompressed payloads when zlib is not available.
+    # uncompressed payloads when zlib is not available. Clear the NOTFOUND
+    # cache results so target_link_libraries / include dirs stay valid.
+    set(ZLIB_LIBRARIES "")
+    set(ZLIB_INCLUDE_DIRS "")
     message(STATUS "notcurses: zlib not found; kitty graphics will not be compressed")
     add_compile_definitions(NOTCURSES_NO_ZLIB=1)
   endif()
