@@ -317,10 +317,20 @@ set_target_properties(notcurses-core PROPERTIES
   VERSION ${PROJECT_VERSION}
   SOVERSION ${PROJECT_VERSION_MAJOR}
 )
+if(MSVC)
+# MSVC gives the DLL an import library named after the DLL, so a static core
+# with the same OUTPUT_NAME would overwrite it and consumers would silently
+# link the import library (data symbols then need __declspec(dllimport)).
+set_target_properties(notcurses-core-static PROPERTIES
+  VERSION ${PROJECT_VERSION}
+  OUTPUT_NAME notcurses-core-static
+)
+else()
 set_target_properties(notcurses-core-static PROPERTIES
   VERSION ${PROJECT_VERSION}
   OUTPUT_NAME notcurses-core
 )
+endif()
 if(MSVC)
 set(NOTCURSES_MSVC_COMPAT "${PROJECT_SOURCE_DIR}/src/compat/msvc")
 endif()

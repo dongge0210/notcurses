@@ -469,7 +469,7 @@ int get_tty_fd(FILE* ttyfp){
   if(fd < 0){
     fd = open("/dev/tty", O_RDWR | O_CLOEXEC | O_NOCTTY);
     if(fd < 0){
-      loginfo("couldn't open /dev/tty (%s)", strerror(errno));
+      loginfo("couldn't open /dev/tty (%s)", nc_strerror(errno));
     }else{
       if(!tty_check(fd)){
         loginfo("file descriptor for /dev/tty (%d) is not actually a TTY", fd);

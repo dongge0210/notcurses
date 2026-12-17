@@ -294,7 +294,7 @@ ncflush(FILE* out){
     logerror("Not attempting a flush following error\n");
   }
   if(fflush(out) == EOF){
-    logerror("Unrecoverable error flushing io (%s)\n", strerror(errno));
+    logerror("Unrecoverable error flushing io (%s)\n", nc_strerror(errno));
     return -1;
   }
   return 0;
@@ -307,7 +307,7 @@ term_emit(const char* seq, FILE* out, bool flush){
   }
   if(ncfputs(seq, out) == EOF){
     logerror("Error emitting %lub escape (%s)\n",
-             (unsigned long)strlen(seq), strerror(errno));
+             (unsigned long)strlen(seq), nc_strerror(errno));
     return -1;
   }
   return flush ? ncflush(out) : 0;

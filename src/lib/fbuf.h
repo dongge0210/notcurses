@@ -281,7 +281,7 @@ blocking_write(int fd, const char* buf, size_t buflen){
     ssize_t w = write(fd, buf + written, buflen - written);
     if(w < 0){
       if(errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR && errno != EBUSY){
-        logerror("Error writing out data on %d (%s)", fd, strerror(errno));
+        logerror("Error writing out data on %d (%s)", fd, nc_strerror(errno));
         return -1;
       }
     }else{

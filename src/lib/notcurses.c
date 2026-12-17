@@ -2115,7 +2115,7 @@ char* ncplane_vprintf_prep(const char* format, va_list ap){
       return NULL;
     }
     buf = tmp;
-    vsprintf(buf, format, vacopy);
+    vsnprintf(buf, (size_t)ret + 1, format, vacopy);
   }
   va_end(vacopy);
   return buf;
