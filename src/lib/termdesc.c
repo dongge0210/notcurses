@@ -1097,7 +1097,7 @@ build_supported_styles(tinfo* ti){
     { 0, 0, NULL, 0 }
   };
   int nocolor_stylemask = tigetnum("ncv");
-  for(typeof(*styles)* s = styles ; s->s ; ++s){
+  for(const struct style* s = styles ; s->s ; ++s){
     if(get_escape(ti, s->esc)){
       if(nocolor_stylemask > 0){
         if(nocolor_stylemask & s->ncvbit){
@@ -1195,7 +1195,7 @@ do_terminfo_lookups(tinfo *ti, size_t* tablelen, size_t* tableused){
     { ESCAPE_INITC, "initc", },
     { ESCAPE_MAX, NULL, },
   };
-  for(typeof(*strtdescs)* strtdesc = strtdescs ; strtdesc->esc < ESCAPE_MAX ; ++strtdesc){
+  for(const struct strtdesc* strtdesc = strtdescs ; strtdesc->esc < ESCAPE_MAX ; ++strtdesc){
     if(init_terminfo_esc(ti, strtdesc->tinfo, strtdesc->esc, tablelen, tableused)){
       return -1;
     }

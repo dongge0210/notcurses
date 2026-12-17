@@ -1820,8 +1820,9 @@ static inline int
 tty_check(int fd){
 #ifdef _WIN32
   return _isatty(fd);
-#endif
+#else
   return isatty(fd);
+#endif
 }
 
 // attempt to cancel the specified thread (not an error if we can't; it might

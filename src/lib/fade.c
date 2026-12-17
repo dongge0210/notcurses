@@ -1,5 +1,7 @@
 #include <time.h>
+#ifndef _WIN32
 #include <sys/time.h>
+#endif
 #include "internal.h"
 
 typedef struct ncfadectx {

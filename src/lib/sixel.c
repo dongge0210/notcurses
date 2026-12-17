@@ -1039,7 +1039,7 @@ build_sixel_band(qstate* qs, int bnum){
 static int
 bandworker(qstate* qs){
   int b;
-  while((b = qs->bandbuilder++) < qs->smap->sixelbands){
+  while((b = (int)atomic_fetch_add(&qs->bandbuilder, 1)) < qs->smap->sixelbands){
     if(build_sixel_band(qs, b) < 0){
       return -1;
     }
@@ -1082,7 +1082,7 @@ extract_cell_color_table(qstate* qs, long cellid){
   const int lenx = qs->lenx;
   const int cstartx = begx + x * cdimx; // starting pixel col for cell
   const int cstarty = begy + y * cdimy; // starting pixel row for cell
-  typeof(qs->bargs->u.pixel.spx->needs_refresh) rmatrix = qs->bargs->u.pixel.spx->needs_refresh;
+  unsigned char* rmatrix = qs->bargs->u.pixel.spx->needs_refresh;
   tament* tam = qs->bargs->u.pixel.spx->n->tam;
   int cendy = cstarty + cdimy;    // one past last pixel row for cell
   if(cendy > begy + leny){
@@ -1177,7 +1177,7 @@ extract_color_table(sixel_engine* sengine, qstate* qs){
   // include any mandatory sixel padding.
   const int crows = bargs->u.pixel.spx->dimy;
   const int ccols = bargs->u.pixel.spx->dimx;
-  typeof(bargs->u.pixel.spx->needs_refresh) rmatrix;
+  unsigned char* rmatrix;
   rmatrix = malloc(sizeof(*rmatrix) * crows * ccols);
   if(rmatrix == NULL){
     return -1;

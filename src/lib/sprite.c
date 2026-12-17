@@ -127,7 +127,7 @@ sprixel* sprixel_alloc(ncplane* n, int dimy, int dimx){
   ret->n = n;
   ret->dimy = dimy;
   ret->dimx = dimx;
-  ret->id = ++sprixelid_nonce;
+  ret->id = (int)(atomic_fetch_add(&sprixelid_nonce, 1) + 1);
   ret->needs_refresh = NULL;
   if(ret->id >= 0x1000000){
     ret->id = 1;
