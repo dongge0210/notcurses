@@ -200,7 +200,7 @@ static inline int pthread_cond_wait(pthread_cond_t* c, pthread_mutex_t* m) {
     nc_msvc_cond_ensure(c);
     nc_msvc_mutex_ensure(m);
     if (!SleepConditionVariableCS(&c->cv, &m->cs, INFINITE)) {
-        return (int)GetLastError();
+        return GetLastError() == ERROR_TIMEOUT ? ETIMEDOUT : EINVAL;
     }
     return 0;
 }
@@ -230,7 +230,7 @@ static inline int nc_msvc_cond_timedwait_clock(pthread_cond_t* c, pthread_mutex_
     }
     if (!SleepConditionVariableCS(&c->cv, &m->cs, timeout)) {
         DWORD err = GetLastError();
-        return err == ERROR_TIMEOUT ? ETIMEDOUT : (int)err;
+        return err == ERROR_TIMEOUT ? ETIMEDOUT : EINVAL;
     }
     return 0;
 }

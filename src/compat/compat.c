@@ -450,17 +450,18 @@ char* tiparm(const char* fmt, ...){
         char conv = *p++;
         long v = sp > 0 ? stack[--sp] : 0;
         if(conv == 's'){
-          w += (size_t)snprintf(out + w, sizeof(out) - w, "%s", (char*)(intptr_t)v);
+          snprintf(out + w, sizeof(out) - w, "%s", (char*)(intptr_t)v);
         }else if(conv == 'c'){
-          w += (size_t)snprintf(out + w, sizeof(out) - w, "%c", (int)v);
+          snprintf(out + w, sizeof(out) - w, "%c", (int)v);
         }else{
           char spec[4] = {'%', 'l', conv, '\0'};
           if(conv == 'u'){
-            w += (size_t)snprintf(out + w, sizeof(out) - w, "%lu", (unsigned long)v);
+            snprintf(out + w, sizeof(out) - w, "%lu", (unsigned long)v);
           }else{
-            w += (size_t)snprintf(out + w, sizeof(out) - w, spec, v);
+            snprintf(out + w, sizeof(out) - w, spec, v);
           }
         }
+        w = strlen(out);
         break;
       }
       case '+': case '-': case '*': case '/': case 'm': case '&': case '|': case '^':
@@ -509,6 +510,9 @@ char* tiparm(const char* fmt, ...){
         ++p;
         break;
     }
+  }
+  if(w >= sizeof(out)){
+    w = sizeof(out) - 1;
   }
   out[w] = '\0';
   return out;
