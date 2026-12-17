@@ -20,6 +20,159 @@
 #pragma comment(lib, "ws2_32.lib")
 #endif
 
+// East Asian width and combining-mark classification for the Windows
+// wcwidth()/wcswidth() macros in ncport.h. The tables follow the classic
+// Markus Kuhn intervals, which cover the CJK ranges Windows fonts render.
+int nc_wcwidth(wchar_t wc){
+  const unsigned c = (unsigned)wc;
+  if(c == 0){
+    return 0;
+  }
+  if(c < 0x20u || (c >= 0x7fu && c < 0xa0u)){
+    return -1;
+  }
+  if(c < 0x300u){
+    return 1;
+  }
+  // Combining and zero-width format characters.
+  if((c >= 0x0300u && c <= 0x036fu) ||
+     (c >= 0x0483u && c <= 0x0489u) ||
+     (c >= 0x0591u && c <= 0x05bdu) || c == 0x05bfu ||
+     (c >= 0x05c1u && c <= 0x05c2u) || (c >= 0x05c4u && c <= 0x05c5u) ||
+     c == 0x05c7u ||
+     (c >= 0x0610u && c <= 0x061au) ||
+     (c >= 0x064bu && c <= 0x065eu) ||
+     (c >= 0x0670u && c <= 0x0670u) ||
+     (c >= 0x06d6u && c <= 0x06dcu) ||
+     (c >= 0x06deu && c <= 0x06e4u) ||
+     (c >= 0x06e7u && c <= 0x06e8u) ||
+     (c >= 0x06eau && c <= 0x06edu) ||
+     c == 0x0711u ||
+     (c >= 0x0730u && c <= 0x074au) ||
+     (c >= 0x07a6u && c <= 0x07b0u) ||
+     (c >= 0x07ebu && c <= 0x07f3u) ||
+     (c >= 0x0901u && c <= 0x0902u) || c == 0x093cu ||
+     (c >= 0x0941u && c <= 0x0948u) || c == 0x094du ||
+     (c >= 0x0951u && c <= 0x0954u) ||
+     (c >= 0x0962u && c <= 0x0963u) ||
+     (c >= 0x0981u && c <= 0x0981u) || c == 0x09bcu ||
+     (c >= 0x09c1u && c <= 0x09c4u) || c == 0x09cdu ||
+     (c >= 0x09e2u && c <= 0x09e3u) ||
+     (c >= 0x0a01u && c <= 0x0a02u) || c == 0x0a3cu ||
+     (c >= 0x0a41u && c <= 0x0a42u) || (c >= 0x0a47u && c <= 0x0a48u) ||
+     (c >= 0x0a4bu && c <= 0x0a4du) || c == 0x0a51u ||
+     (c >= 0x0a70u && c <= 0x0a71u) || c == 0x0a75u ||
+     (c >= 0x0a81u && c <= 0x0a82u) || c == 0x0abcu ||
+     (c >= 0x0ac1u && c <= 0x0ac5u) || (c >= 0x0ac7u && c <= 0x0ac8u) ||
+     c == 0x0acdu || (c >= 0x0ae2u && c <= 0x0ae3u) ||
+     (c >= 0x0b01u && c <= 0x0b01u) || c == 0x0b3cu ||
+     (c >= 0x0b3fu && c <= 0x0b3fu) || (c >= 0x0b41u && c <= 0x0b44u) ||
+     (c >= 0x0b4du && c <= 0x0b4du) || (c >= 0x0b56u && c <= 0x0b56u) ||
+     (c >= 0x0b62u && c <= 0x0b63u) ||
+     (c >= 0x0b82u && c <= 0x0b82u) || c == 0x0bc0u ||
+     (c >= 0x0bcau && c <= 0x0bccu) || (c >= 0x0c3eu && c <= 0x0c40u) ||
+     (c >= 0x0c46u && c <= 0x0c48u) || (c >= 0x0c4au && c <= 0x0c4du) ||
+     (c >= 0x0c55u && c <= 0x0c56u) || (c >= 0x0c62u && c <= 0x0c63u) ||
+     (c >= 0x0c81u && c <= 0x0c81u) || c == 0x0cbcu ||
+     (c >= 0x0cc6u && c <= 0x0cc6u) || (c >= 0x0cccU && c <= 0x0ccdu) ||
+     (c >= 0x0ce2u && c <= 0x0ce3u) ||
+     (c >= 0x0d41u && c <= 0x0d44u) || c == 0x0d4du ||
+     (c >= 0x0d62u && c <= 0x0d63u) ||
+     (c >= 0x0d81u && c <= 0x0d81u) || c == 0x0d4du ||
+     (c >= 0x0dcau && c <= 0x0dcau) || (c >= 0x0dd2u && c <= 0x0dd4u) ||
+     (c >= 0x0dd6u && c <= 0x0dd6u) ||
+     (c >= 0x0e31u && c <= 0x0e31u) || (c >= 0x0e34u && c <= 0x0e3au) ||
+     (c >= 0x0e47u && c <= 0x0e4eu) || c == 0x0eb1u ||
+     (c >= 0x0eb4u && c <= 0x0eb9u) || (c >= 0x0ebbu && c <= 0x0ebcu) ||
+     (c >= 0x0ec8u && c <= 0x0ecdu) ||
+     (c >= 0x0f18u && c <= 0x0f19u) || c == 0x0f35u || c == 0x0f37u ||
+     c == 0x0f39u || (c >= 0x0f71u && c <= 0x0f7eu) ||
+     (c >= 0x0f80u && c <= 0x0f84u) || (c >= 0x0f86u && c <= 0x0f87u) ||
+     (c >= 0x0f90u && c <= 0x0f97u) || (c >= 0x0f99u && c <= 0x0fbcu) ||
+     (c >= 0x0fc6u && c <= 0x0fc6u) ||
+     (c >= 0x102du && c <= 0x1030u) || (c >= 0x1032u && c <= 0x1037u) ||
+     (c >= 0x1039u && c <= 0x103au) || (c >= 0x1058u && c <= 0x1059u) ||
+     (c >= 0x135du && c <= 0x135fu) || (c >= 0x1712u && c <= 0x1714u) ||
+     (c >= 0x1732u && c <= 0x1734u) || (c >= 0x1752u && c <= 0x1753u) ||
+     (c >= 0x1772u && c <= 0x1773u) || (c >= 0x17b4u && c <= 0x17b5u) ||
+     (c >= 0x17b7u && c <= 0x17bdu) || (c >= 0x17c6u && c <= 0x17c6u) ||
+     (c >= 0x17c9u && c <= 0x17d3u) || c == 0x17ddu ||
+     (c >= 0x180bu && c <= 0x180du) ||
+     (c >= 0x18a9u && c <= 0x18a9u) ||
+     (c >= 0x1920u && c <= 0x1922u) || (c >= 0x1927u && c <= 0x1928u) ||
+     c == 0x1932u || (c >= 0x1939u && c <= 0x193bu) ||
+     (c >= 0x1a17u && c <= 0x1a18u) || c == 0x1a56u ||
+     (c >= 0x1a58u && c <= 0x1a5eu) || c == 0x1a60u || c == 0x1a62u ||
+     (c >= 0x1a65u && c <= 0x1a6cu) || (c >= 0x1a73u && c <= 0x1a7cu) ||
+     c == 0x1a7fu || (c >= 0x1a80u && c <= 0x1a89u) ||
+     (c >= 0x1a90u && c <= 0x1a99u) || c == 0x1aa7u ||
+     (c >= 0x1b00u && c <= 0x1b03u) || c == 0x1b34u ||
+     (c >= 0x1b36u && c <= 0x1b3au) || (c >= 0x1b3cu && c <= 0x1b3cu) ||
+     c == 0x1b42u || (c >= 0x1b6bu && c <= 0x1b73u) ||
+     (c >= 0x1baau && c <= 0x1babu) ||
+     (c >= 0x1c2cu && c <= 0x1c33u) || (c >= 0x1c36u && c <= 0x1c37u) ||
+     (c >= 0x1cd0u && c <= 0x1cd2u) || (c >= 0x1cd4u && c <= 0x1ce0u) ||
+     (c >= 0x1ce2u && c <= 0x1ce8u) || c == 0x1cedu ||
+     c == 0x1cf4u || (c >= 0x1dc0u && c <= 0x1dfFu) ||
+     (c >= 0x200Bu && c <= 0x200Fu) || (c >= 0x202Au && c <= 0x202Eu) ||
+     (c >= 0x2060u && c <= 0x2064u) || (c >= 0x2066u && c <= 0x206Fu) ||
+     (c >= 0x20D0u && c <= 0x20F0u) || (c >= 0x2CEFu && c <= 0x2CF1u) ||
+     c == 0x2D7Fu || (c >= 0x2DE0u && c <= 0x2DFFu) ||
+     (c >= 0x302Au && c <= 0x302Fu) || (c >= 0x3099u && c <= 0x309Au) ||
+     (c >= 0xA66Fu && c <= 0xA672u) || c == 0xA67Cu ||
+     (c >= 0xA67Eu && c <= 0xA67Fu) || (c >= 0xA6A0u && c <= 0xA6F1u) ||
+     (c >= 0xA802u && c <= 0xA802u) || c == 0xA806u || c == 0xA80Bu ||
+     (c >= 0xA825u && c <= 0xA826u) || c == 0xA8C4u ||
+     (c >= 0xA8E0u && c <= 0xA8F1u) || c == 0xA926u ||
+     (c >= 0xA947u && c <= 0xA951u) || (c >= 0xA980u && c <= 0xA982u) ||
+     c == 0xA9B3u || (c >= 0xA9B6u && c <= 0xA9B9u) ||
+     (c >= 0xA9BCu && c <= 0xA9BCu) || (c >= 0xA9E5u && c <= 0xA9E5u) ||
+     (c >= 0xAA29u && c <= 0xAA2Eu) || (c >= 0xAA31u && c <= 0xAA32u) ||
+     (c >= 0xAA35u && c <= 0xAA36u) || c == 0xAA43u || c == 0xAA4Cu ||
+     (c >= 0xAA7Cu && c <= 0xAA7Cu) || c == 0xAAB0u ||
+     (c >= 0xAAB2u && c <= 0xAAB4u) || (c >= 0xAAB7u && c <= 0xAAB8u) ||
+     (c >= 0xAABEu && c <= 0xAABFu) || (c >= 0xAAC1u && c <= 0xAAC1u) ||
+     (c >= 0xAAECu && c <= 0xAAEDu) || c == 0xAAF6u || c == 0xABE5u ||
+     c == 0xABE8u || c == 0xABEDu ||
+     c == 0xFB1Eu || (c >= 0xFE00u && c <= 0xFE0Fu) ||
+     (c >= 0xFE20u && c <= 0xFE26u) || (c >= 0xFEFFu && c <= 0xFEFFu) ||
+     (c >= 0xFFF9u && c <= 0xFFFBu) || (c >= 0x101FDu && c <= 0x101FDu) ||
+     (c >= 0x10A01u && c <= 0x10A0Fu) || (c >= 0x11001u && c <= 0x11001u) ||
+     (c >= 0x1D167u && c <= 0x1D169u) ||
+     (c >= 0x1D173u && c <= 0x1D182u) ||
+     (c >= 0x1D185u && c <= 0x1D18Bu) ||
+     (c >= 0x1D1AAu && c <= 0x1D1ADu) ||
+     (c >= 0xE0100u && c <= 0xE01EFu)){
+    return 0;
+  }
+  // East Asian Wide / Fullwidth.
+  if(c >= 0x1100u && (
+       c <= 0x115fu || c == 0x2329u || c == 0x232au ||
+       (c >= 0x2e80u && c <= 0xa4cfu && c != 0x303fu) ||
+       (c >= 0xac00u && c <= 0xd7a3u) ||
+       (c >= 0xf900u && c <= 0xfaffu) ||
+       (c >= 0xfe10u && c <= 0xfe19u) ||
+       (c >= 0xfe30u && c <= 0xfe6fu) ||
+       (c >= 0xff00u && c <= 0xff60u) ||
+       (c >= 0xffe0u && c <= 0xffe6u))){
+    return 2;
+  }
+  return 1;
+}
+
+int nc_wcswidth(const wchar_t* wcs, size_t n){
+  int total = 0;
+  size_t i;
+  for(i = 0 ; i < n && wcs[i] != L'\0' ; ++i){
+    const int w = nc_wcwidth(wcs[i]);
+    if(w < 0){
+      return -1;
+    }
+    total += w;
+  }
+  return total;
+}
+
 char* notcurses_data_dir(void){
   const char key[] = "Software\\Notcurses\\DataDir";
   DWORD plen = 0;
