@@ -1424,6 +1424,14 @@ int interrogate_terminfo(tinfo* ti, FILE* out, unsigned utf8,
   ti->sprixel_scale_height = 1;
   get_default_geometry(ti);
   ti->caps.utf8 = utf8;
+#ifdef _WIN32
+  // prepare_windows_terminal() already forced the console to UTF-8
+  // (SetConsoleOutputCP/SetConsoleCP), so trust that instead of the locale:
+  // MSVC's setlocale(".UTF8") is unavailable on older runtimes, and a
+  // non-UTF-8 verdict makes notcurses degrade box drawing and blitters to
+  // ASCII.
+  ti->caps.utf8 = true;
+#endif
   // allow the "rgb" boolean terminfo capability, a COLORTERM environment
   // variable of either "truecolor" or "24bit", or unconditionally enable it
   // for several terminals known to always support 8bpc rgb setaf/setab.
